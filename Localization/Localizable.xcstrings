@@ -701,6 +701,36 @@
           }
         }
       }
+    },
+    "%lld versions since yours": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld versions depuis la vôtre"
+          }
+        }
+      }
+    },
+    "These changes couldn't be loaded. They'll be tried again at the next check.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ces changements n’ont pas pu être chargés. Ils seront demandés de nouveau à la prochaine vérification."
+          }
+        }
+      }
+    },
+    "and earlier versions since %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "et les versions précédentes depuis %@"
+          }
+        }
+      }
     }
   }
 }

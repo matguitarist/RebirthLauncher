@@ -27,6 +27,17 @@ public struct GameFolder: Sendable, Equatable {
     public var assetsMade: URL { root.appending(path: "assets.made") }
     public var app: URL { root.appending(path: "SuperMetroidRebirth.app", directoryHint: .isDirectory) }
     public var stateFile: URL { root.appending(path: "state.json") }
+    /// What changed between two released versions, by "base...tag": a release never changes, so it's fetched once.
+    public var changelogFile: URL { root.appending(path: "changelog-cache.json") }
+
+    public func loadChangelogCache() -> [String: [ChangeEntry]] {
+        (try? JSONFile<[String: [ChangeEntry]]>(changelogFile).load(setAsideDamaged: true)) ?? nil ?? [:]
+    }
+
+    public func saveChangelogCache(_ cache: [String: [ChangeEntry]]) {
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try? JSONFile<[String: [ChangeEntry]]>(changelogFile).save(cache)
+    }
 
     /// Godot's own program for `version` ("4.7.2").
     public func godot(_ version: String) -> URL {

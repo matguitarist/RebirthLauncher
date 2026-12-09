@@ -59,8 +59,8 @@ final class AppModel {
     private(set) var isChecking = false
     var checkError: String?
     private(set) var lastChecked: Date?
-    /// What changed from the installed version (or the one before the latest) to the latest.
-    var newChanges: [ChangeEntry] = []
+    /// What each newer version changed, newest first (or the latest one's changes, when nothing is installed).
+    var newVersions: [VersionChanges] = []
     /// What changed in the installed version.
     var installedChanges: [ChangeEntry] = []
     var build: BuildProgress?
@@ -108,15 +108,23 @@ final class AppModel {
 
     func loadChanges() async {
         guard !Store.isTestRun else { return }
-        var fresh: [ChangeEntry] = []
-        if let latest, updateAvailable, let base = state.tag ?? Rebirth.previous(to: latest.tag, in: releases)?.tag {
-            fresh = (try? await Changelog.fetch(from: base, to: latest.tag)) ?? []
-        }
+        var cache = folder.loadChangelogCache()
+        let fetch: (String, String) async throws -> [ChangeEntry] = { try await Changelog.fetch(from: $0, to: $1) }
+        let fresh = updateAvailable || !isInstalled
+            ? await Changelog.versions(installed: isInstalled ? state.tag : nil, offered: releases, all: allReleases, cache: &cache, fetch: fetch)
+            : []
         var installed: [ChangeEntry] = []
         if let tag = state.tag, let before = Rebirth.previous(to: tag, in: allReleases) {
-            installed = (try? await Changelog.fetch(from: before.tag, to: tag)) ?? []
+            let key = "\(before.tag)...\(tag)"
+            if let known = cache[key] {
+                installed = known
+            } else if let fetched = try? await fetch(before.tag, tag) {
+                installed = fetched
+                cache[key] = fetched
+            }
         }
-        newChanges = fresh
+        folder.saveChangelogCache(cache)
+        newVersions = fresh
         installedChanges = installed
     }
 

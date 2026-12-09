@@ -35,9 +35,9 @@ struct GamePage: View {
                 if let build = model.build {
                     BuildCard(progress: build)
                 } else if model.updateAvailable, model.isInstalled, let latest = model.latest {
-                    UpdateCard(tag: latest.tag, published: latest.published, isTest: latest.isPrerelease, changes: model.newChanges)
+                    UpdateCard(tag: latest.tag, published: latest.published, isTest: latest.isPrerelease, versions: model.newVersions)
                 } else if !model.isInstalled, let latest = model.latest {
-                    ChangesCard(title: String(localized: "What changed in \(latest.tag)"), changes: model.newChanges)
+                    ChangesCard(title: String(localized: "What changed in \(latest.tag)"), changes: model.newVersions.first?.changes ?? [])
                 }
                 if model.isInstalled, let tag = model.state.tag, !model.installedChanges.isEmpty {
                     ChangesCard(title: String(localized: "What changed in \(tag)"), changes: model.installedChanges)
@@ -75,7 +75,7 @@ private struct UpdateCard: View {
     let tag: String
     let published: Date?
     let isTest: Bool
-    let changes: [ChangeEntry]
+    let versions: [VersionChanges]
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.md) {
@@ -86,6 +86,9 @@ private struct UpdateCard: View {
                     HStack(spacing: Space.sm) {
                         if let published { Text(published.formatted(date: .abbreviated, time: .omitted)).foregroundStyle(.secondary) }
                         if isTest { Tag(text: String(localized: "Test build"), symbol: "flask") }
+                        if versions.count > 1 {
+                            Text("\(versions.count) versions since yours").foregroundStyle(.secondary)
+                        }
                     }
                     .font(.callout)
                 }
@@ -95,15 +98,43 @@ private struct UpdateCard: View {
                     .disabled(!model.canUpdate)
                     .help(model.isPlaying ? String(localized: "Quit the game first") : String(localized: "Build this version (Shift-Command-U)"))
             }
-            if !changes.isEmpty {
+            ForEach(versions) { version in
                 Divider()
-                Text("Since your version").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                ChangeList(changes: changes)
+                VersionSection(version: version)
             }
         }
         .padding(Space.lg)
         .cardBackground(highlighted: true)
         .gridProbe("update", area: "game")
+    }
+}
+
+/// One version's heading (tag, date, test build) and its changes.
+private struct VersionSection: View {
+    let version: VersionChanges
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
+                Text(verbatim: version.tag).font(.subheadline.weight(.semibold))
+                if let published = version.published {
+                    Text(published.formatted(date: .abbreviated, time: .omitted)).font(.callout).foregroundStyle(.secondary)
+                }
+                if version.isPrerelease { Tag(text: String(localized: "Test build"), symbol: "flask") }
+                if version.includesEarlier {
+                    Text("and earlier versions since \(version.base)").font(.callout).foregroundStyle(.secondary)
+                }
+            }
+            if let changes = version.changes {
+                if changes.isEmpty {
+                    Text("No changes listed.").foregroundStyle(.secondary)
+                } else {
+                    ChangeList(changes: changes)
+                }
+            } else {
+                Text("These changes couldn't be loaded. They'll be tried again at the next check.").foregroundStyle(.secondary)
+            }
+        }
     }
 }
 

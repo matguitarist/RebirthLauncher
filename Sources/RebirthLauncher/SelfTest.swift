@@ -34,6 +34,21 @@ extension SelfTest {
                   changes.map(\.title) == ["The extractor decodes straight from the cartridge", "Fix a typo", "a stick is read as one push"]
                   && changes.map(\.number) == [4765, nil, 4700], "\(changes)")
 
+            // Several versions since yours: one group each, newest first, each fetched once.
+            var cache: [String: [ChangeEntry]] = [:]
+            var asked: [String] = []
+            let fake: (String, String) async throws -> [ChangeEntry] = { base, head in
+                asked.append("\(base)...\(head)")
+                return [ChangeEntry(id: 0, title: head, number: nil)]
+            }
+            let grouped = await Changelog.versions(installed: "v1.2.10", offered: releases, all: releases, cache: &cache, fetch: fake)
+            check("each version since yours gets its own changes",
+                  grouped.map(\.tag) == ["v1.2.12-test.5", "v1.2.11"] && grouped.map(\.base) == ["v1.2.11", "v1.2.10"], "\(grouped.map(\.base))")
+            _ = await Changelog.versions(installed: "v1.2.10", offered: releases, all: releases, cache: &cache, fetch: fake)
+            check("a version's changes are fetched only once", asked.count == 2, "\(asked)")
+            model.folder.saveChangelogCache(cache)
+            check("the changes are kept for the next launch", model.folder.loadChangelogCache() == cache)
+
             // Settings: offering test builds shows the newest test build as the update.
             model.setOffersTestBuilds(true)
             check("offering test builds is kept", folder.loadState().offersTestBuilds)
@@ -99,10 +114,13 @@ enum SeedData {
     static func fillIfRequested(_ model: AppModel) {
         guard TestRun.isSeeded(), Store.isTestRun else { return }
         model.state = LauncherState(rom: "/Users/you/ROMs/Super Metroid (Japan, USA) (En,Ja).zip", tag: "v1.2.10", assetsmaker: "seed",
-                                    built: Date(timeIntervalSince1970: 1_796_800_000))
+                                    test: true, built: Date(timeIntervalSince1970: 1_796_800_000))
         let app = model.folder.app.appending(path: "Contents", directoryHint: .isDirectory)
         try? FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
-        model.seed(releases: releases, newChanges: Array(changes.prefix(6)), installedChanges: Array(changes.suffix(3)))
+        model.seed(releases: releases, newVersions: [
+            VersionChanges(tag: "v1.2.12-test.5", published: releases[0].published, isPrerelease: true, changes: Array(changes.prefix(2)), base: "v1.2.11"),
+            VersionChanges(tag: "v1.2.11", published: releases[1].published, isPrerelease: false, changes: Array(changes[2..<6]), base: "v1.2.10"),
+        ], installedChanges: Array(changes.suffix(3)))
         model.log.post(.info, "Building v1.2.10", source: "Build")
         model.log.post(.debug, "Cloning into 'src'...", source: "source")
         model.log.post(.info, "v1.2.10 is ready", source: "Build")
@@ -134,9 +152,9 @@ enum SeedData {
 
 extension AppModel {
     /// Snapshot and self-test data in place of GitHub's answers.
-    func seed(releases: [GitHubRelease], newChanges: [ChangeEntry], installedChanges: [ChangeEntry]) {
+    func seed(releases: [GitHubRelease], newVersions: [VersionChanges], installedChanges: [ChangeEntry]) {
         seedReleases(releases)
-        self.newChanges = newChanges
+        self.newVersions = newVersions
         self.installedChanges = installedChanges
     }
 }

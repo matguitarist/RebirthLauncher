@@ -46,6 +46,40 @@ import Testing
     }
 }
 
+@Suite struct VersionStepsTests {
+    let day: TimeInterval = 86_400
+    var releases: [GitHubRelease] {
+        (0..<25).map { GitHubRelease(id: 25 - $0, tag: "v\(25 - $0)", name: "", published: Date(timeIntervalSince1970: Double(25 - $0) * day)) }
+    }
+
+    @Test func oneStepPerVersionSinceYours() {
+        let steps = Changelog.steps(installed: "v22", offered: releases, all: releases)
+        #expect(steps.map(\.release.tag) == ["v25", "v24", "v23"])
+        #expect(steps.map(\.base) == ["v24", "v23", "v22"])
+        #expect(!steps.contains { $0.includesEarlier })
+    }
+
+    @Test func foldsOldVersionsIntoTheLast() {
+        let steps = Changelog.steps(installed: "v1", offered: releases, all: releases)
+        #expect(steps.count == Changelog.maxVersions)
+        #expect(steps.last?.base == "v1")
+        #expect(steps.last?.includesEarlier == true)
+    }
+
+    @Test func aTestBuildNoLongerOfferedCountsByDate() {
+        let test = GitHubRelease(id: 99, tag: "v23-test.1", name: "", published: Date(timeIntervalSince1970: 23.5 * day), isPrerelease: true)
+        let steps = Changelog.steps(installed: "v23-test.1", offered: releases, all: [test] + releases)
+        #expect(steps.map(\.release.tag) == ["v25", "v24"])
+        #expect(steps.last?.base == "v23-test.1")
+    }
+
+    @Test func notInstalledShowsTheLatestOnly() {
+        let steps = Changelog.steps(installed: nil, offered: releases, all: releases)
+        #expect(steps.map(\.release.tag) == ["v25"])
+        #expect(steps.first?.base == "v24")
+    }
+}
+
 @Suite struct ExportTests {
     @Test func numbersThePresetNext() {
         let out = ExportPreset.appended(to: "[preset.0]\n[preset.0.options]\n[preset.1]\n")
