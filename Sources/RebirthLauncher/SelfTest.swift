@@ -89,8 +89,11 @@ extension SelfTest {
                 let began = Date.now
                 while model.isBuilding, Date.now.timeIntervalSince(began) < 1800 { try? await Task.sleep(for: .seconds(2)) }
                 check("a live build of \(tag) finishes", model.buildError == nil && !model.isBuilding, model.buildError ?? "timed out")
-                check("the built game is in place and signed",
-                      fm.isExecutableFile(atPath: folder.app.appending(path: "Contents/MacOS/Engine").path))
+                let info = NSDictionary(contentsOf: folder.app.appending(path: "Contents/Info.plist")) ?? [:]
+                let program = info["CFBundleExecutable"] as? String ?? ""
+                check("the built game is in place, named \(ExportPreset.gameName)",
+                      !program.isEmpty && fm.isExecutableFile(atPath: folder.app.appending(path: "Contents/MacOS/\(program)").path)
+                      && info["CFBundleName"] as? String == ExportPreset.gameName, "\(info["CFBundleName"] ?? "none")")
                 check("the build left the game linked to its assets", GameBundle.isLinked(folder)
                       && fm.fileExists(atPath: folder.assets.appending(path: ".gdignore").path))
                 check("the state names the built version", folder.loadState().tag == tag && folder.loadState().built != nil)

@@ -85,6 +85,16 @@ public enum ExportPreset {
         """
     }
 
+    /// The game's name on this Mac: its window, the Dock, the menu bar, and its folder for saves and options.
+    public static let gameName = "Super Metroid Rebirth"
+    /// The project's own name, which named the saves folder of builds before the rename.
+    public static let projectName = "Engine"
+
+    /// project.godot with `config/name` set to `name`, for the export only.
+    public static func renamed(projectGodot: String, to name: String = gameName) -> String {
+        projectGodot.replacing(/(?m)^config\/name=".*"$/, with: "config/name=\"\(name)\"")
+    }
+
     /// The Godot version the project builds with, from Engine.csproj ("Godot.NET.Sdk/4.7.2").
     public static func godotVersion(csproj: String) -> String? {
         csproj.firstMatch(of: /Godot\.NET\.Sdk\/([\d.]+)/).map { String($0.1) }

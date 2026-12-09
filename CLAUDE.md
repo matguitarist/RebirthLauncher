@@ -29,6 +29,9 @@ preset appended to `export_presets.cfg` (numbered next: Godot skips one out of s
 `--export-release`, and an ad-hoc `codesign --force --deep` (Godot's own signing gets the game killed at start).
 `GameBundle.link` puts `assets`, `assets.made` and the asset maker as links in the app's `Contents/MacOS`, so the game
 opens from Finder and never asks for the ROM or keeps a copy (`assets.source`).
+The export sets `config/name` to "Super Metroid Rebirth" in `project.godot` (then git restores it), so the window,
+Dock and saves folder use that name instead of "Engine". At Play, the saves in `app_userdata/Engine` are copied once to
+`app_userdata/Super Metroid Rebirth`; the old folder stays as a backup.
 
 ## Checks specific to this app
 

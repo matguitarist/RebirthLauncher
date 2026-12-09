@@ -226,6 +226,9 @@ final class AppModel {
         guard canPlay else { return }
         do {
             if let version = state.assetsmaker { try GameBundle.link(folder, makerVersion: version) }
+            if !Store.isTestRun, try GameSaves.carryOver() {
+                log.post(.info, "Copied your saves and options to the game's new name", source: "Game")
+            }
         } catch {
             notice = String(localized: "The game couldn't be prepared: \(error.localizedDescription)")
             return

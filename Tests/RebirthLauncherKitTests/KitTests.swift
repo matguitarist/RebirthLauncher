@@ -88,6 +88,23 @@ import Testing
         #expect(ExportPreset.appended(to: "").contains("[preset.0]"))
     }
 
+    @Test func renamesTheGame() {
+        let out = ExportPreset.renamed(projectGodot: "[application]\n\nconfig/name=\"Engine\"\nrun/main_scene=\"x\"\n")
+        #expect(out == "[application]\n\nconfig/name=\"Super Metroid Rebirth\"\nrun/main_scene=\"x\"\n")
+    }
+
+    @Test func carriesSavesOverOnce() throws {
+        let base = FileManager.default.temporaryDirectory.appending(path: "saves-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: base) }
+        let old = GameSaves.folder("Engine", in: base)
+        try FileManager.default.createDirectory(at: old.appending(path: "saves"), withIntermediateDirectories: true)
+        try Data("1".utf8).write(to: old.appending(path: "saves/slot1.json"))
+        #expect(try GameSaves.carryOver(in: base))
+        #expect(FileManager.default.fileExists(atPath: GameSaves.folder(in: base).appending(path: "saves/slot1.json").path))
+        #expect(FileManager.default.fileExists(atPath: old.path))
+        #expect(try !GameSaves.carryOver(in: base))
+    }
+
     @Test func readsGodotsVersion() {
         #expect(ExportPreset.godotVersion(csproj: #"<Project Sdk="Godot.NET.Sdk/4.7.2">"#) == "4.7.2")
         #expect(ExportPreset.godotVersion(csproj: "<Project>") == nil)

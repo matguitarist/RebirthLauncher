@@ -183,10 +183,15 @@ public struct Builder: Sendable {
     func export(godot: URL, env: [String: String], report: @escaping @Sendable (BuildEvent) -> Void) async throws {
         let fm = FileManager.default
         let presets = folder.project.appending(path: "export_presets.cfg")
-        try await run(.export, "git", ["checkout", "--", "godot/export_presets.cfg"], in: folder.source, report: report)
+        let project = folder.project.appending(path: "project.godot")
+        let edited = ["godot/export_presets.cfg", "godot/project.godot"]
+        try await run(.export, "git", ["checkout", "--"] + edited, in: folder.source, report: report)
         let config = try String(contentsOf: presets, encoding: .utf8)
         try ExportPreset.appended(to: config).write(to: presets, atomically: true, encoding: .utf8)
-        defer { Task { _ = try? await Shell.run("git", ["checkout", "--", "godot/export_presets.cfg"], options: .init(directory: folder.source)) } }
+        // The game's own name instead of the project's "Engine": its window, the Dock, the menu bar.
+        let settings = try String(contentsOf: project, encoding: .utf8)
+        try ExportPreset.renamed(projectGodot: settings).write(to: project, atomically: true, encoding: .utf8)
+        defer { Task { _ = try? await Shell.run("git", ["checkout", "--"] + edited, options: .init(directory: folder.source)) } }
 
         report(.progress(nil, "Importing"))
         try await run(.export, godot.path, ["--headless", "--path", ".", "--import"], in: folder.project, env: env, report: report)
@@ -196,8 +201,16 @@ public struct Builder: Sendable {
         defer { try? fm.removeItem(at: fresh) }
         let built = fresh.appending(path: folder.app.lastPathComponent, directoryHint: .isDirectory)
         report(.progress(nil, "Exporting"))
-        try await run(.export, godot.path, ["--headless", "--path", ".", "--export-release", ExportPreset.name, built.path],
-                      in: folder.project, env: env, report: report)
+        // Godot headless sometimes crashes (code 139) while it reimports after a project change; a second run finds the
+        // import done and goes through.
+        let arguments = ["--headless", "--path", ".", "--export-release", ExportPreset.name, built.path]
+        do {
+            try await run(.export, godot.path, arguments, in: folder.project, env: env, report: report)
+        } catch BuildError.commandFailed(_, _, let status, _) where Builder.isCrash(status) {
+            report(.line("Godot crashed (code \(status)); exporting again", .export))
+            try? fm.removeItem(at: built)
+            try await run(.export, godot.path, arguments, in: folder.project, env: env, report: report)
+        }
         // Signed ad hoc for this Mac only. Godot's own signing gets the game killed at start.
         report(.progress(nil, "Signing"))
         try await run(.export, "/usr/bin/codesign", ["--force", "--deep", "-s", "-", built.path], report: report)
@@ -206,6 +219,9 @@ public struct Builder: Sendable {
     }
 
     // MARK: Helpers
+
+    /// A status that means the program crashed (a signal: SIGSEGV 139, SIGABRT 134, SIGBUS 138) rather than failed.
+    static func isCrash(_ status: Int32) -> Bool { [134, 138, 139].contains(status) }
 
     /// DOTNET_ROOT for Homebrew's dotnet, and a roll forward so a newer runtime runs the .NET 10 tools.
     func dotnetEnvironment() throws -> [String: String] {
