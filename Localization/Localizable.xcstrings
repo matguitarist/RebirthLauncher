@@ -1,0 +1,706 @@
+{
+  "sourceLanguage": "en",
+  "version": "1.0",
+  "strings": {
+    "%@ failed: %@ stopped with code %d. The Log page has its output.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Échec de l’étape « %1$@ » : %2$@ s’est arrêté avec le code %3$d. La page Journal montre sa sortie."
+          }
+        }
+      }
+    },
+    "Accent color": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couleur d’accentuation"
+          }
+        }
+      }
+    },
+    "Already current": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déjà à jour"
+          }
+        }
+      }
+    },
+    "Appearance": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apparence"
+          }
+        }
+      }
+    },
+    "Build This Version Again": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reconstruire cette version"
+          }
+        }
+      }
+    },
+    "Build the asset maker": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Construire le créateur de ressources"
+          }
+        }
+      }
+    },
+    "Build the game for this Mac": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Construire le jeu pour ce Mac"
+          }
+        }
+      }
+    },
+    "Build this version (Shift-Command-U)": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Construire cette version (Maj-Commande-U)"
+          }
+        }
+      }
+    },
+    "Building %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Construction de %@"
+          }
+        }
+      }
+    },
+    "Check for a New Version": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rechercher une nouvelle version"
+          }
+        }
+      }
+    },
+    "Checked %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vérifié %@"
+          }
+        }
+      }
+    },
+    "Choose your Super Metroid ROM (Japan/USA v1.0): a .sfc, a .smc, or a .zip holding one.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisissez votre ROM de Super Metroid (Japon/États-Unis v1.0) : un .sfc, un .smc ou un .zip qui en contient un."
+          }
+        }
+      }
+    },
+    "Choose…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisir…"
+          }
+        }
+      }
+    },
+    "Couldn't look for a new version: %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de rechercher une nouvelle version : %@"
+          }
+        }
+      }
+    },
+    "Each build, its commands' output, and each time the game starts and quits are written here.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chaque construction, la sortie de ses commandes, et chaque lancement et fermeture du jeu sont écrits ici."
+          }
+        }
+      }
+    },
+    "Game": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeu"
+          }
+        }
+      }
+    },
+    "Game folder": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dossier du jeu"
+          }
+        }
+      }
+    },
+    "General": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Général"
+          }
+        }
+      }
+    },
+    "Get Godot": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obtenir Godot"
+          }
+        }
+      }
+    },
+    "Get the source": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Obtenir le code source"
+          }
+        }
+      }
+    },
+    "Install": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installer"
+          }
+        }
+      }
+    },
+    "Install %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installer %@"
+          }
+        }
+      }
+    },
+    "Language": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Langue"
+          }
+        }
+      }
+    },
+    "Log": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Journal"
+          }
+        }
+      }
+    },
+    "Look for a new release of Rebirth (Command-R)": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rechercher une nouvelle version de Rebirth (Commande-R)"
+          }
+        }
+      }
+    },
+    "Looking for a new version…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recherche d’une nouvelle version…"
+          }
+        }
+      }
+    },
+    "Make the assets from your ROM": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Créer les ressources à partir de votre ROM"
+          }
+        }
+      }
+    },
+    "No changes listed.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun changement indiqué."
+          }
+        }
+      }
+    },
+    "None chosen. Super Metroid, Japan/USA v1.0: a .sfc, a .smc, or a .zip holding one. It's read where it is.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune ROM choisie. Super Metroid, Japon/États-Unis v1.0 : un .sfc, un .smc ou un .zip qui en contient un. Elle est lue là où elle se trouve."
+          }
+        }
+      }
+    },
+    "Not installed yet. Install builds the game for this Mac from its source and makes its pictures and sounds from your own ROM. The first time downloads about 1.5 GB and takes a few minutes.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pas encore installé. Installer construit le jeu pour ce Mac à partir de son code source et crée ses images et ses sons à partir de votre propre ROM. La première fois, environ 1,5 Go sont téléchargés et cela prend quelques minutes."
+          }
+        }
+      }
+    },
+    "Nothing Yet": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rien pour l’instant"
+          }
+        }
+      }
+    },
+    "OK": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        }
+      }
+    },
+    "Offer test builds": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Proposer les versions de test"
+          }
+        }
+      }
+    },
+    "Open Rebirth on GitHub": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir Rebirth sur GitHub"
+          }
+        }
+      }
+    },
+    "Open this change on GitHub": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvrir ce changement sur GitHub"
+          }
+        }
+      }
+    },
+    "Play": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jouer"
+          }
+        }
+      }
+    },
+    "Playing…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En cours de jeu…"
+          }
+        }
+      }
+    },
+    "Preview of the accent color": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aperçu de la couleur d’accentuation"
+          }
+        }
+      }
+    },
+    "Quit the game first": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quittez d’abord le jeu"
+          }
+        }
+      }
+    },
+    "ROM": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ROM"
+          }
+        }
+      }
+    },
+    "Rebirth Launcher": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rebirth Launcher"
+          }
+        }
+      }
+    },
+    "Show All %lld Changes": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher les %lld changements"
+          }
+        }
+      }
+    },
+    "Show Fewer": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En afficher moins"
+          }
+        }
+      }
+    },
+    "Show Game Folder": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher le dossier du jeu"
+          }
+        }
+      }
+    },
+    "Show Log": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher le journal"
+          }
+        }
+      }
+    },
+    "Show in Finder": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Afficher dans le Finder"
+          }
+        }
+      }
+    },
+    "Since your version": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Depuis votre version"
+          }
+        }
+      }
+    },
+    "Start the game (Command-Return)": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lancer le jeu (Commande-Retour)"
+          }
+        }
+      }
+    },
+    "Stop": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrêter"
+          }
+        }
+      }
+    },
+    "Stop Building": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrêter la construction"
+          }
+        }
+      }
+    },
+    "Stop building; the version you have stays (Command-Period)": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Arrêter la construction ; votre version reste en place (Commande-Point)"
+          }
+        }
+      }
+    },
+    "Super Metroid: Rebirth": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Super Metroid: Rebirth"
+          }
+        }
+      }
+    },
+    "Test build": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version de test"
+          }
+        }
+      }
+    },
+    "That ROM isn't the one Rebirth reads: Super Metroid, Japan/USA v1.0, unpatched.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette ROM n’est pas celle que Rebirth lit : Super Metroid, Japon/États-Unis v1.0, non modifiée."
+          }
+        }
+      }
+    },
+    "The .NET SDK isn't installed. Install it with Homebrew (brew install dotnet), then try again.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le SDK .NET n’est pas installé. Installez-le avec Homebrew (brew install dotnet), puis réessayez."
+          }
+        }
+      }
+    },
+    "The game couldn't be prepared: %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impossible de préparer le jeu : %@"
+          }
+        }
+      }
+    },
+    "The game didn't start: %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le jeu n’a pas démarré : %@"
+          }
+        }
+      }
+    },
+    "The version you have stays playable until the new one is whole. Downloads and the asset step happen only when something they depend on changed.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre version reste jouable jusqu’à ce que la nouvelle soit complète. Les téléchargements et la création des ressources n’ont lieu que si ce dont ils dépendent a changé."
+          }
+        }
+      }
+    },
+    "The zip you chose holds no .sfc or .smc file.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le .zip choisi ne contient aucun fichier .sfc ou .smc."
+          }
+        }
+      }
+    },
+    "This Mac is offline.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce Mac n’est pas connecté à Internet."
+          }
+        }
+      }
+    },
+    "This version doesn't say which Godot it needs. It may have changed how it builds.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette version n’indique pas de quel Godot elle a besoin. Sa façon de se construire a peut-être changé."
+          }
+        }
+      }
+    },
+    "Up to date. Checked %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "À jour. Vérifié %@"
+          }
+        }
+      }
+    },
+    "Update": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mettre à jour"
+          }
+        }
+      }
+    },
+    "Update Now": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mettre à jour maintenant"
+          }
+        }
+      }
+    },
+    "Version %@ is available": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La version %@ est disponible"
+          }
+        }
+      }
+    },
+    "Version %@, built %@. Your saves and options stay with the game from one version to the next.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version %1$@, construite le %2$@. Vos sauvegardes et vos options suivent le jeu d’une version à l’autre."
+          }
+        }
+      }
+    },
+    "Version %@. Your saves and options stay with the game from one version to the next.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Version %@. Vos sauvegardes et vos options suivent le jeu d’une version à l’autre."
+          }
+        }
+      }
+    },
+    "Versions like v1.2.12-test.5, made for playtesting. They come out several times a day.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Des versions comme v1.2.12-test.5, faites pour les tests de jeu. Elles sortent plusieurs fois par jour."
+          }
+        }
+      }
+    },
+    "What changed in %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nouveautés de %@"
+          }
+        }
+      }
+    },
+    "Your ROM isn't where it was. Choose it again in Settings.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Votre ROM n’est plus là où elle était. Choisissez-la de nouveau dans Réglages."
+          }
+        }
+      }
+    }
+  }
+}

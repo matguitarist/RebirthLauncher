@@ -1,0 +1,142 @@
+import AppKit
+import AppTestKit
+import DownloadKit
+import Foundation
+import RebirthLauncherKit
+
+/// Self-test for agents: the launcher's real functions on a pretend game folder in /tmp, a PASS or FAIL line
+/// per check, exit code 0 or 1 (tools/selftest.sh). No network: releases and changes are made up.
+extension SelfTest {
+    static func runIfRequested(model: AppModel) {
+        run(refusal: "set APP_STORE to a file in /tmp so the test runs on a pretend game folder",
+            allowed: model.folder.root.path.hasPrefix("/tmp/") || model.folder.root.path.hasPrefix("/private/tmp/")) {
+            let fm = FileManager.default
+            let folder = model.folder
+
+            // state.json
+            model.state = LauncherState(rom: "/tmp/rom.zip", tag: "v1.2.11", assetsmaker: "abc 123", test: false)
+            model.saveState()
+            check("the state is saved and read back", folder.loadState() == model.state)
+
+            // Releases and changes
+            let releases = SeedData.releases
+            check("test builds are left out unless asked for",
+                  Rebirth.offered(releases, tests: false).map(\.tag) == ["v1.2.11", "v1.2.10"]
+                  && Rebirth.offered(releases, tests: true).first?.tag == "v1.2.12-test.5")
+            check("the release before a version is found", Rebirth.previous(to: "v1.2.11", in: releases)?.tag == "v1.2.10")
+            let changes = Changelog.entries(messages: [
+                "Merge stick-reading: a stick is read as one push (#4700)\n\nbody",
+                "Fix a typo",
+                "Merge branch 'main' into stick-reading",
+                "Merge pull request #4765 from someone/classic-play\n\nThe extractor decodes straight from the cartridge",
+            ])
+            check("changes read from merges and commits, newest first",
+                  changes.map(\.title) == ["The extractor decodes straight from the cartridge", "Fix a typo", "a stick is read as one push"]
+                  && changes.map(\.number) == [4765, nil, 4700], "\(changes)")
+
+            // Settings: offering test builds shows the newest test build as the update.
+            model.setOffersTestBuilds(true)
+            check("offering test builds is kept", folder.loadState().offersTestBuilds)
+            model.setOffersTestBuilds(false)
+
+            // The macOS export preset numbers itself after the project's own.
+            let config = "[preset.0]\nname=\"Windows\"\n\n[preset.0.options]\n\n[preset.2]\nname=\"Linux\"\n"
+            check("the macOS preset comes next in order", ExportPreset.appended(to: config).contains("[preset.3]\n\nname=\"macOS\""))
+            check("the Godot version is read from Engine.csproj",
+                  ExportPreset.godotVersion(csproj: "<Project Sdk=\"Godot.NET.Sdk/4.7.2\">") == "4.7.2")
+            check("the asset maker's progress lines are read",
+                  MakerProgress(#"{"Doing":"Writing","Part":3,"Parts":60,"Files":10}"#)?.fraction == 0.05 && MakerProgress("not json") == nil)
+
+            // The game bundle's links let the app open on its own and never ask for the ROM.
+            let macos = folder.app.appending(path: "Contents/MacOS", directoryHint: .isDirectory)
+            try? fm.createDirectory(at: macos, withIntermediateDirectories: true)
+            try? Data("rom".utf8).write(to: macos.appending(path: GameBundle.keptROM))
+            do {
+                try GameBundle.link(folder, makerVersion: "abc 123")
+                try GameBundle.link(folder, makerVersion: "abc 123")   // twice: nothing changes
+                check("the game's links point into the game folder", GameBundle.isLinked(folder))
+                check("assets.made holds the maker's version", (try? String(contentsOf: folder.assetsMade, encoding: .utf8)) == "abc 123")
+                check("a ROM copy the game kept is removed", !fm.fileExists(atPath: macos.appending(path: GameBundle.keptROM).path))
+            } catch {
+                check("the game's links are made", false, error.localizedDescription)
+            }
+
+            // Words for every build error, in the app's language.
+            let errors: [BuildError] = [.noDotnet, .noGodotVersion, .noROM, .romNotInArchive, .notTheROM(""),
+                                        .commandFailed(step: .export, tool: "Godot", status: 1, output: "")]
+            check("every build error has its own words", Set(errors.map { model.describe($0) }).count == errors.count)
+
+            // A real build, from GitHub, into the /tmp folder: APP_LIVE_BUILD=<tag> APP_ROM=<rom>.
+            let env = ProcessInfo.processInfo.environment
+            if let tag = env["APP_LIVE_BUILD"], let rom = env["APP_ROM"] {
+                model.state = LauncherState(rom: rom)
+                model.start(tag, remakeAssets: false)
+                let began = Date.now
+                while model.isBuilding, Date.now.timeIntervalSince(began) < 1800 { try? await Task.sleep(for: .seconds(2)) }
+                check("a live build of \(tag) finishes", model.buildError == nil && !model.isBuilding, model.buildError ?? "timed out")
+                check("the built game is in place and signed",
+                      fm.isExecutableFile(atPath: folder.app.appending(path: "Contents/MacOS/Engine").path))
+                check("the build left the game linked to its assets", GameBundle.isLinked(folder)
+                      && fm.fileExists(atPath: folder.assets.appending(path: ".gdignore").path))
+                check("the state names the built version", folder.loadState().tag == tag && folder.loadState().built != nil)
+                check("no ROM copy is left in the temporary folder",
+                      ((try? fm.contentsOfDirectory(atPath: fm.temporaryDirectory.path)) ?? []).allSatisfy { !$0.hasPrefix("rebirth-rom-") })
+            } else {
+                skip("a live build (set APP_LIVE_BUILD=<tag> and APP_ROM=<rom>)")
+            }
+
+            // The log
+            model.log.post(.info, "self-test", source: "Test")
+            try? await Task.sleep(for: .milliseconds(300))
+            check("the app writes its log", ((try? String(contentsOf: Store.logURL, encoding: .utf8)) ?? "").contains("self-test"))
+        }
+    }
+}
+
+/// Seed mode for snapshots (APP_SEED=1, only with APP_STORE in /tmp): an installed version, a newer one, and
+/// what changed in both, so every card shows.
+enum SeedData {
+    static func fillIfRequested(_ model: AppModel) {
+        guard TestRun.isSeeded(), Store.isTestRun else { return }
+        model.state = LauncherState(rom: "/Users/you/ROMs/Super Metroid (Japan, USA) (En,Ja).zip", tag: "v1.2.10", assetsmaker: "seed",
+                                    built: Date(timeIntervalSince1970: 1_796_800_000))
+        let app = model.folder.app.appending(path: "Contents", directoryHint: .isDirectory)
+        try? FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+        model.seed(releases: releases, newChanges: Array(changes.prefix(6)), installedChanges: Array(changes.suffix(3)))
+        model.log.post(.info, "Building v1.2.10", source: "Build")
+        model.log.post(.debug, "Cloning into 'src'...", source: "source")
+        model.log.post(.info, "v1.2.10 is ready", source: "Build")
+        model.log.post(.info, "Started v1.2.10", source: "Game")
+    }
+
+    static var releases: [GitHubRelease] {
+        let day: TimeInterval = 86_400
+        let now = Date(timeIntervalSince1970: 1_796_900_000)
+        return [
+            GitHubRelease(id: 5, tag: "v1.2.12-test.5", name: "v1.2.12-test.5", published: now, isPrerelease: true),
+            GitHubRelease(id: 4, tag: "v1.2.11", name: "v1.2.11", published: now - day),
+            GitHubRelease(id: 3, tag: "v1.2.10", name: "v1.2.10", published: now - 2 * day),
+        ]
+    }
+
+    static let changes: [ChangeEntry] = [
+        "A stick is read as one push, a way and how far, and is a diagonal only near the middle way between two directions",
+        "The asset extractor decodes straight from the cartridge and names what it holds",
+        "Kihunters keep to their swoop after a door",
+        "The map's tiles follow VARIA's when Map tiles is on",
+        "Power Bombs light the room as they grow",
+        "Fast doors keep Samus's speed through the door",
+        "Rain at the Landing Site falls in front of the gunship",
+        "Fireflies dim the room as the cartridge does",
+        "The options menu remembers the page it was on",
+    ].enumerated().map { ChangeEntry(id: $0.offset, title: $0.element, number: 4765 - $0.offset * 7) }
+}
+
+extension AppModel {
+    /// Snapshot and self-test data in place of GitHub's answers.
+    func seed(releases: [GitHubRelease], newChanges: [ChangeEntry], installedChanges: [ChangeEntry]) {
+        seedReleases(releases)
+        self.newChanges = newChanges
+        self.installedChanges = installedChanges
+    }
+}
