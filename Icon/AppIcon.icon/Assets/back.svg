@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Rebirth: the halo the flame rises through. -->
+  <path fill-rule="evenodd" fill="#FFFFFF"
+        d="M 512 224 A 288 288 0 1 1 511.9 224 Z
+           M 512 290 A 222 222 0 1 0 512.1 290 Z"/>
+</svg>

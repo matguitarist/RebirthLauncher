@@ -120,7 +120,7 @@ enum SeedData {
     }
 
     static let changes: [ChangeEntry] = [
-        "A stick is read as one push, a way and how far, and is a diagonal only near the middle way between two directions",
+        "A stick is read as one push, a way and how far, and is a diagonal only near the middle way between two directions: read as two axes, each past the deadzone of its own, a stick pushed full down and a little right read as the diagonal. The push counts once it reaches the DEADZONE measured round the middle, and DIAGONAL on the CONTROLS page sets how wide each diagonal is.",
         "The asset extractor decodes straight from the cartridge and names what it holds",
         "Kihunters keep to their swoop after a door",
         "The map's tiles follow VARIA's when Map tiles is on",

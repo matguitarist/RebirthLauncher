@@ -25,9 +25,9 @@ struct RebirthLauncherApp: App {
                 .environment(model)
                 .themed()
                 .overlay { if GridOverlay.enabled { GridOverlay() } }
-                .frame(minWidth: 720, minHeight: 520)
+                .frame(minWidth: 760, minHeight: 600)
         }
-        .defaultSize(width: 880, height: 680)
+        .defaultSize(width: 1080, height: 860)
         .windowToolbarStyle(.unified)
         .commands {
             SidebarCommands()

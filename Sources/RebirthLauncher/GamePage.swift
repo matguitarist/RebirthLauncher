@@ -132,7 +132,7 @@ private struct ChangesCard: View {
 private struct ChangeList: View {
     let changes: [ChangeEntry]
     @State private var showsAll = false
-    private let shown = 12
+    private let shown = 15
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
@@ -143,7 +143,7 @@ private struct ChangeList: View {
                         .foregroundStyle(.tertiary)
                         .accessibilityHidden(true)
                     Text(change.title)
-                        .lineLimit(showsAll ? nil : 3)
+                        .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if let number = change.number, let link = change.link {
