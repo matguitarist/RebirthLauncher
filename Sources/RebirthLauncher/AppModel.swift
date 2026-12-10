@@ -67,6 +67,8 @@ final class AppModel {
     var buildError: String?
     var notice: String?
     private(set) var isPlaying = false
+    /// Number of tracks found in the chosen music pack, or nil when none is chosen or its folder isn't connected.
+    private(set) var musicPackTracks: Int?
     var page: Page? = .game
     var settingsTab: SettingsTab = .general
     private var buildTask: Task<Void, Never>?
@@ -75,6 +77,7 @@ final class AppModel {
         self.folder = folder
         self.log = log
         state = folder.loadState()
+        refreshMusicPackStatus()
     }
 
     var latest: GitHubRelease? { releases.first }
@@ -84,6 +87,17 @@ final class AppModel {
     var canPlay: Bool { isInstalled && !isBuilding && !isPlaying }
     var canUpdate: Bool { !isBuilding && !isPlaying && (updateAvailable || (!isInstalled && latest != nil)) }
     var romName: String? { state.rom.map { URL(filePath: $0).lastPathComponent } }
+    var musicPackName: String? { state.musicPack.map { URL(filePath: $0).lastPathComponent } }
+
+    var musicPackSummary: String {
+        guard let name = musicPackName else {
+            return String(localized: "Original cartridge music. Choose a folder of MSU-1 (.pcm) or WAV tracks to play in its place.")
+        }
+        guard let count = musicPackTracks else {
+            return String(localized: "\(name) — folder not available. Original music will play until it's connected.")
+        }
+        return String(localized: "\(name) — \(count) tracks")
+    }
 
     /// The release the page says is installed, for its date.
     var installedRelease: GitHubRelease? { allReleases.first { $0.tag == state.tag } }
@@ -226,6 +240,16 @@ final class AppModel {
         guard canPlay else { return }
         do {
             if let version = state.assetsmaker { try GameBundle.link(folder, makerVersion: version) }
+            let packURL = state.musicPack.map { URL(filePath: $0) }
+            let linked = try MusicPack.apply(pack: packURL, assets: folder.assets)
+            refreshMusicPackStatus()
+            if let name = musicPackName {
+                if linked > 0 {
+                    log.post(.info, "Using music pack \(name) (\(linked) tracks)", source: "Game")
+                } else {
+                    log.post(.warning, "Music pack \(name) isn't available; using original music", source: "Game")
+                }
+            }
             if !Store.isTestRun, try GameSaves.carryOver() {
                 log.post(.info, "Copied your saves and options to the game's new name", source: "Game")
             }
@@ -262,6 +286,56 @@ final class AppModel {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         state.rom = url.path
         saveState()
+    }
+
+    func chooseMusicPack() {
+        let panel = NSOpenPanel()
+        panel.message = String(localized: "Choose a folder of Super Metroid MSU-1 (.pcm) or WAV music tracks.")
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        if let pack = state.musicPack { panel.directoryURL = URL(filePath: pack).deletingLastPathComponent() }
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        setMusicPack(url)
+    }
+
+    func setMusicPack(_ url: URL) {
+        let scan = MusicPack.scan(url)
+        guard scan.sourceCount > 0 else {
+            notice = String(localized: "No Super Metroid MSU-1 (.pcm) or WAV tracks were found in \(url.lastPathComponent).")
+            return
+        }
+        state.musicPack = url.path(percentEncoded: false)
+        musicPackTracks = scan.sourceCount
+        saveState()
+        do {
+            try MusicPack.apply(pack: url, assets: folder.assets)
+            log.post(.info, "Selected music pack \(url.lastPathComponent) (\(scan.sourceCount) tracks)", source: "Music")
+        } catch {
+            notice = error.localizedDescription
+        }
+    }
+
+    func clearMusicPack() {
+        state.musicPack = nil
+        musicPackTracks = nil
+        saveState()
+        do {
+            try MusicPack.apply(pack: nil, assets: folder.assets)
+            log.post(.info, "Reverted to original cartridge music", source: "Music")
+        } catch {
+            notice = error.localizedDescription
+        }
+    }
+
+    func refreshMusicPackStatus() {
+        guard let path = state.musicPack else { musicPackTracks = nil; return }
+        let url = URL(filePath: path)
+        guard FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) else { musicPackTracks = nil; return }
+        musicPackTracks = MusicPack.scan(url).sourceCount
+    }
+
+    func seedMusicPackTracks(_ count: Int?) {
+        musicPackTracks = count
     }
 
     func showFolder() {

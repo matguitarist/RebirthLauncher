@@ -68,13 +68,16 @@ public struct LauncherState: Codable, Equatable, Sendable {
     public var test: Bool?
     /// When the game was built.
     public var built: Date?
+    /// Optional folder of MSU-1 (.pcm) or WAV music tracks, linked into assets/music/.
+    public var musicPack: String?
 
-    public init(rom: String? = nil, tag: String? = nil, assetsmaker: String? = nil, test: Bool? = nil, built: Date? = nil) {
+    public init(rom: String? = nil, tag: String? = nil, assetsmaker: String? = nil, test: Bool? = nil, built: Date? = nil, musicPack: String? = nil) {
         self.rom = rom
         self.tag = tag
         self.assetsmaker = assetsmaker
         self.test = test
         self.built = built
+        self.musicPack = musicPack
     }
 
     public var offersTestBuilds: Bool {

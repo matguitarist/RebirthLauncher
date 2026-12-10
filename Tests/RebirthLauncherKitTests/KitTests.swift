@@ -82,10 +82,20 @@ import Testing
 
 @Suite struct ExportTests {
     @Test func numbersThePresetNext() {
-        let out = ExportPreset.appended(to: "[preset.0]\n[preset.0.options]\n[preset.1]\n")
+        let out = ExportPreset.appended(to: "[preset.0]\n[preset.0.options]\n[preset.1]\n", version: "1.3.6")
         #expect(out.contains("[preset.2]"))
         #expect(out.contains("[preset.2.options]"))
+        #expect(out.contains("binary_format/architecture=\"arm64\""))
+        #expect(out.contains("application/short_version=\"1.3.6\""))
+        #expect(out.contains("exclude_filter=\"assets/*, recomplauncher.json, game/icon/*.png, game/icon/*.ico\""))
         #expect(ExportPreset.appended(to: "").contains("[preset.0]"))
+    }
+
+    @Test func extractsShortVersionFromTag() {
+        #expect(ExportPreset.shortVersion(from: "v1.3.6") == "1.3.6")
+        #expect(ExportPreset.shortVersion(from: "v1.3.6-test.2") == "1.3.6")
+        #expect(ExportPreset.shortVersion(from: nil) == "1.0")
+        #expect(ExportPreset.shortVersion(from: "nightly") == "1.0")
     }
 
     @Test func renamesTheGame() {
@@ -151,5 +161,78 @@ import Testing
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try Data(#"{"rom": "/r.zip", "tag": "v1.2.11", "assetsmaker": "a b"}"#.utf8).write(to: root.appending(path: "state.json"))
         #expect(GameFolder(root: root).loadState() == LauncherState(rom: "/r.zip", tag: "v1.2.11", assetsmaker: "a b"))
+    }
+}
+
+@Suite struct MusicPackTests {
+    private func validPCM() -> Data {
+        Data("MSU1".utf8) + Data([0, 0, 0, 0]) + Data([1, 2, 3, 4])
+    }
+
+    @Test func scansNumberedSNESAndRebirthNamedTracks() throws {
+        let root = FileManager.default.temporaryDirectory.appending(path: "msu1-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+
+        // Numbered MSU-1 tracks (10 maps to two stems, 20=escape, 21=torizo_awakening, 23 maps to two stems)
+        try validPCM().write(to: root.appending(path: "Super Metroid (Japan, USA) (MSU1)-10.pcm"))
+        try validPCM().write(to: root.appending(path: "Super Metroid (Japan, USA) (MSU1)-20.pcm"))
+        try validPCM().write(to: root.appending(path: "Super Metroid (Japan, USA) (MSU1)-21.pcm"))
+        try validPCM().write(to: root.appending(path: "Super Metroid (Japan, USA) (MSU1)-23.pcm"))
+        // Invalid PCM header should be skipped
+        try Data("NOPE00001234".utf8).write(to: root.appending(path: "Super Metroid (Japan, USA) (MSU1)-1.pcm"))
+        // Rebirth-named WAV track
+        try Data("RIFF".utf8).write(to: root.appending(path: "green_brinstar.wav"))
+        // Both .pcm and .wav for same stem: .pcm wins so Rebirth never sees a conflict
+        try validPCM().write(to: root.appending(path: "red_brinstar.pcm"))
+        try Data("RIFF".utf8).write(to: root.appending(path: "red_brinstar.wav"))
+
+        let result = MusicPack.scan(root)
+        #expect(result.sourceCount == 6)
+        #expect(result.tracks["samus_theme.pcm"]?.lastPathComponent == "Super Metroid (Japan, USA) (MSU1)-10.pcm")
+        #expect(result.tracks["samus_theme_upper_crateria/samus_theme.pcm"]?.lastPathComponent == "Super Metroid (Japan, USA) (MSU1)-10.pcm")
+        #expect(result.tracks["escape.pcm"]?.lastPathComponent == "Super Metroid (Japan, USA) (MSU1)-20.pcm")
+        #expect(result.tracks["torizo_awakening.pcm"]?.lastPathComponent == "Super Metroid (Japan, USA) (MSU1)-21.pcm")
+        #expect(result.tracks["boss_room_tension.pcm"]?.lastPathComponent == "Super Metroid (Japan, USA) (MSU1)-23.pcm")
+        #expect(result.tracks["baby_metroid_theme.pcm"]?.lastPathComponent == "Super Metroid (Japan, USA) (MSU1)-23.pcm")
+        #expect(result.tracks["samus_fanfare.pcm"] == nil)
+        #expect(result.tracks["green_brinstar.wav"]?.lastPathComponent == "green_brinstar.wav")
+        #expect(result.tracks["red_brinstar.pcm"]?.lastPathComponent == "red_brinstar.pcm")
+        #expect(result.tracks["red_brinstar.wav"] == nil)
+    }
+
+    @Test func appliesAndRemovesSymlinksWithoutTouchingOggOrManualFiles() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appending(path: "msu1-apply-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: root) }
+        let pack = root.appending(path: "pack")
+        let assets = root.appending(path: "assets")
+        let music = assets.appending(path: "music")
+        try fm.createDirectory(at: pack, withIntermediateDirectories: true)
+        try fm.createDirectory(at: music, withIntermediateDirectories: true)
+
+        try validPCM().write(to: pack.appending(path: "sm-10.pcm"))
+        try validPCM().write(to: pack.appending(path: "sm-11.pcm"))
+        try Data("ogg".utf8).write(to: music.appending(path: "green_brinstar.ogg"))
+        // Manual regular file should not be overwritten or deleted
+        try validPCM().write(to: music.appending(path: "green_brinstar.pcm"))
+
+        let linked = try MusicPack.apply(pack: pack, assets: assets)
+        #expect(linked == 2)
+        let expected = pack.appending(path: "sm-10.pcm").resolvingSymlinksInPath().path
+        let dest1 = try fm.destinationOfSymbolicLink(atPath: music.appending(path: "samus_theme.pcm").path)
+        let dest2 = try fm.destinationOfSymbolicLink(atPath: music.appending(path: "samus_theme_upper_crateria/samus_theme.pcm").path)
+        #expect(URL(filePath: dest1).resolvingSymlinksInPath().path == expected)
+        #expect(URL(filePath: dest2).resolvingSymlinksInPath().path == expected)
+        // Manual green_brinstar.pcm stayed a regular file, not a symlink
+        #expect((try? fm.destinationOfSymbolicLink(atPath: music.appending(path: "green_brinstar.pcm").path)) == nil)
+
+        // Clearing removes only managed symlinks, keeping .ogg and manual .pcm
+        let afterClear = try MusicPack.apply(pack: nil, assets: assets)
+        #expect(afterClear == 0)
+        #expect(!fm.fileExists(atPath: music.appending(path: "samus_theme.pcm").path))
+        #expect(!fm.fileExists(atPath: music.appending(path: "samus_theme_upper_crateria/samus_theme.pcm").path))
+        #expect(fm.fileExists(atPath: music.appending(path: "green_brinstar.ogg").path))
+        #expect(fm.fileExists(atPath: music.appending(path: "green_brinstar.pcm").path))
     }
 }

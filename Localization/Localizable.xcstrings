@@ -12,6 +12,36 @@
         }
       }
     },
+    "%@ — %lld tracks": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ — %2$lld pistes"
+          }
+        }
+      }
+    },
+    "%@ — folder not available. Original music will play until it's connected.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ — dossier inaccessible. La musique d’origine jouera jusqu’à sa reconnexion."
+          }
+        }
+      }
+    },
+    "%lld versions since yours": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld versions depuis la vôtre"
+          }
+        }
+      }
+    },
     "Accent color": {
       "localizations": {
         "fr": {
@@ -108,6 +138,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vérifié %@"
+          }
+        }
+      }
+    },
+    "Choose a folder of Super Metroid MSU-1 (.pcm) or WAV music tracks.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisissez un dossier de pistes musicales MSU-1 (.pcm) ou WAV de Super Metroid."
           }
         }
       }
@@ -272,6 +312,26 @@
         }
       }
     },
+    "Music pack": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pack musical"
+          }
+        }
+      }
+    },
+    "No Super Metroid MSU-1 (.pcm) or WAV tracks were found in %@.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune piste MSU-1 (.pcm) ou WAV de Super Metroid trouvée dans %@."
+          }
+        }
+      }
+    },
     "No changes listed.": {
       "localizations": {
         "fr": {
@@ -352,6 +412,16 @@
         }
       }
     },
+    "Original cartridge music. Choose a folder of MSU-1 (.pcm) or WAV tracks to play in its place.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Musique d’origine de la cartouche. Choisissez un dossier de pistes MSU-1 (.pcm) ou WAV pour la remplacer."
+          }
+        }
+      }
+    },
     "Play": {
       "localizations": {
         "fr": {
@@ -408,6 +478,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rebirth Launcher"
+          }
+        }
+      }
+    },
+    "Remove": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retirer"
           }
         }
       }
@@ -592,6 +672,16 @@
         }
       }
     },
+    "These changes couldn't be loaded. They'll be tried again at the next check.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ces changements n’ont pas pu être chargés. Ils seront demandés de nouveau à la prochaine vérification."
+          }
+        }
+      }
+    },
     "This Mac is offline.": {
       "localizations": {
         "fr": {
@@ -698,26 +788,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Votre ROM n’est plus là où elle était. Choisissez-la de nouveau dans Réglages."
-          }
-        }
-      }
-    },
-    "%lld versions since yours": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld versions depuis la vôtre"
-          }
-        }
-      }
-    },
-    "These changes couldn't be loaded. They'll be tried again at the next check.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ces changements n’ont pas pu être chargés. Ils seront demandés de nouveau à la prochaine vérification."
           }
         }
       }

@@ -56,7 +56,11 @@ extension SelfTest {
 
             // The macOS export preset numbers itself after the project's own.
             let config = "[preset.0]\nname=\"Windows\"\n\n[preset.0.options]\n\n[preset.2]\nname=\"Linux\"\n"
-            check("the macOS preset comes next in order", ExportPreset.appended(to: config).contains("[preset.3]\n\nname=\"macOS\""))
+            let preset = ExportPreset.appended(to: config, version: ExportPreset.shortVersion(from: "v1.3.6-test.1"))
+            check("the macOS preset comes next in order with version and arm64",
+                  preset.contains("[preset.3]\n\nname=\"macOS\"")
+                  && preset.contains("application/short_version=\"1.3.6\"")
+                  && preset.contains("binary_format/architecture=\"arm64\""))
             check("the Godot version is read from Engine.csproj",
                   ExportPreset.godotVersion(csproj: "<Project Sdk=\"Godot.NET.Sdk/4.7.2\">") == "4.7.2")
             check("the asset maker's progress lines are read",
@@ -75,6 +79,26 @@ extension SelfTest {
             } catch {
                 check("the game's links are made", false, error.localizedDescription)
             }
+
+            // Music pack: links MSU-1 .pcm tracks into assets/music and clears cleanly.
+            let musicDir = folder.assets.appending(path: "music", directoryHint: .isDirectory)
+            let fakePack = folder.root.appending(path: "Super Metroid (MSU-1)", directoryHint: .isDirectory)
+            try? fm.createDirectory(at: musicDir, withIntermediateDirectories: true)
+            try? fm.createDirectory(at: fakePack, withIntermediateDirectories: true)
+            try? (Data("MSU1".utf8) + Data(repeating: 0, count: 8)).write(to: fakePack.appending(path: "Super Metroid (Japan, USA) (MSU1)-11.pcm"))
+            model.setMusicPack(fakePack)
+            let expectedTrack = fakePack.appending(path: "Super Metroid (Japan, USA) (MSU1)-11.pcm").resolvingSymlinksInPath().path(percentEncoded: false)
+            let linkedDest = (try? fm.destinationOfSymbolicLink(atPath: musicDir.appending(path: "green_brinstar.pcm").path(percentEncoded: false)))
+                .map { URL(filePath: $0).resolvingSymlinksInPath().path(percentEncoded: false) }
+            check("choosing a music pack links its tracks and saves state",
+                  model.musicPackTracks == 1
+                  && folder.loadState().musicPack == fakePack.path(percentEncoded: false)
+                  && linkedDest == expectedTrack)
+            model.clearMusicPack()
+            check("removing a music pack cleans its links",
+                  model.musicPackTracks == nil
+                  && folder.loadState().musicPack == nil
+                  && !fm.fileExists(atPath: musicDir.appending(path: "green_brinstar.pcm").path))
 
             // Words for every build error, in the app's language.
             let errors: [BuildError] = [.noDotnet, .noGodotVersion, .noROM, .romNotInArchive, .notTheROM(""),
@@ -117,7 +141,9 @@ enum SeedData {
     static func fillIfRequested(_ model: AppModel) {
         guard TestRun.isSeeded(), Store.isTestRun else { return }
         model.state = LauncherState(rom: "/Users/you/ROMs/Super Metroid (Japan, USA) (En,Ja).zip", tag: "v1.2.10", assetsmaker: "seed",
-                                    test: true, built: Date(timeIntervalSince1970: 1_796_800_000))
+                                    test: true, built: Date(timeIntervalSince1970: 1_796_800_000),
+                                    musicPack: "/Users/you/Music/Super Metroid (MSU-1)")
+        model.seedMusicPackTracks(30)
         let app = model.folder.app.appending(path: "Contents", directoryHint: .isDirectory)
         try? FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
         model.seed(releases: releases, newVersions: [

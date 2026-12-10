@@ -35,6 +35,7 @@ struct ContentView: View {
         }
         // Back from elsewhere: look again, at most once an hour.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            model.refreshMusicPackStatus()
             if let last = model.lastChecked, last.timeIntervalSinceNow < -3600, !model.isBuilding {
                 Task { await model.check() }
             }

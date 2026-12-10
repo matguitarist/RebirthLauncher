@@ -41,13 +41,19 @@ public enum ExportPreset {
     public static let name = "macOS"
 
     /// The preset's text, numbered after the presets already in `config` (Godot skips one out of sequence).
-    public static func appended(to config: String) -> String {
+    public static func appended(to config: String, version: String = "1.0") -> String {
         let taken = config.matches(of: /(?m)^\[preset\.(\d+)\]/).compactMap { Int($0.1) }
         let n = (taken.max() ?? -1) + 1
-        return config + (config.hasSuffix("\n") ? "" : "\n") + text(n)
+        return config + (config.hasSuffix("\n") ? "" : "\n") + text(n, version: version)
     }
 
-    static func text(_ n: Int) -> String {
+    /// The short bundle version for `Info.plist`, from a release tag ("v1.3.6-test.2" → "1.3.6").
+    public static func shortVersion(from tag: String?) -> String {
+        guard let tag, let match = tag.firstMatch(of: /(\d+(?:\.\d+)+)/) else { return "1.0" }
+        return String(match.1)
+    }
+
+    static func text(_ n: Int, version: String) -> String {
         """
 
         [preset.\(n)]
@@ -60,7 +66,7 @@ public enum ExportPreset {
         custom_features=""
         export_filter="all_resources"
         include_filter="CREDITS.md, game/fonts/*, game/sprites/spritesomething/*"
-        exclude_filter="assets/*, recomplauncher.json"
+        exclude_filter="assets/*, recomplauncher.json, game/icon/*.png, game/icon/*.ico"
         export_path=""
         patches=PackedStringArray()
         encryption_include_filters=""
@@ -72,9 +78,9 @@ public enum ExportPreset {
 
         [preset.\(n).options]
 
-        binary_format/architecture="universal"
+        binary_format/architecture="arm64"
         application/bundle_identifier="local.personal.supermetroidrebirth"
-        application/short_version="1.0"
+        application/short_version="\(version)"
         application/version="1"
         codesign/codesign=0
         notarization/notarization=0

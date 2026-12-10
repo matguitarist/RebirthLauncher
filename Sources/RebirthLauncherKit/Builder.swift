@@ -65,8 +65,9 @@ public struct Builder: Sendable {
         state.assetsmaker = makerVersion
 
         report(.started(.export))
-        try await export(godot: godot, env: env, report: report)
+        try await export(godot: godot, env: env, version: ExportPreset.shortVersion(from: tag), report: report)
         try GameBundle.link(folder, makerVersion: makerVersion)
+        try MusicPack.apply(pack: state.musicPack.map { URL(filePath: $0) }, assets: folder.assets)
 
         state.tag = tag
         state.built = .now
@@ -180,14 +181,14 @@ public struct Builder: Sendable {
         return file
     }
 
-    func export(godot: URL, env: [String: String], report: @escaping @Sendable (BuildEvent) -> Void) async throws {
+    func export(godot: URL, env: [String: String], version: String, report: @escaping @Sendable (BuildEvent) -> Void) async throws {
         let fm = FileManager.default
         let presets = folder.project.appending(path: "export_presets.cfg")
         let project = folder.project.appending(path: "project.godot")
         let edited = ["godot/export_presets.cfg", "godot/project.godot"]
         try await run(.export, "git", ["checkout", "--"] + edited, in: folder.source, report: report)
         let config = try String(contentsOf: presets, encoding: .utf8)
-        try ExportPreset.appended(to: config).write(to: presets, atomically: true, encoding: .utf8)
+        try ExportPreset.appended(to: config, version: version).write(to: presets, atomically: true, encoding: .utf8)
         // The game's own name instead of the project's "Engine": its window, the Dock, the menu bar.
         let settings = try String(contentsOf: project, encoding: .utf8)
         try ExportPreset.renamed(projectGodot: settings).write(to: project, atomically: true, encoding: .utf8)

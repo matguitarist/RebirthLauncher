@@ -64,6 +64,19 @@ struct GeneralSettings: View {
                 Text("ROM")
                 Text(model.romName ?? String(localized: "None chosen. Super Metroid, Japan/USA v1.0: a .sfc, a .smc, or a .zip holding one. It's read where it is."))
             }
+            LabeledContent {
+                HStack(spacing: Space.sm) {
+                    if model.state.musicPack != nil {
+                        Button("Remove") { model.clearMusicPack() }
+                            .disabled(model.isBuilding || model.isPlaying)
+                    }
+                    Button("Choose…") { model.chooseMusicPack() }
+                        .disabled(model.isBuilding || model.isPlaying)
+                }
+            } label: {
+                Text("Music pack")
+                Text(model.musicPackSummary)
+            }
             Toggle(isOn: Binding(get: { model.state.offersTestBuilds }, set: { model.setOffersTestBuilds($0) })) {
                 Text("Offer test builds")
                 Text("Versions like v1.2.12-test.5, made for playtesting. They come out several times a day.")
