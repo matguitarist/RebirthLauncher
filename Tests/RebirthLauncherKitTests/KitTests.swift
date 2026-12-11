@@ -18,12 +18,7 @@ import Testing
 
     @Test func readsGitHubsMerges() {
         let entries = Changelog.entries(messages: ["Merge pull request #12 from a/b\n\nAdds widescreen"])
-        #expect(entries == [ChangeEntry(id: 0, title: "Adds widescreen", number: 12)])
-    }
-
-    @Test func decodesCompare() throws {
-        let json = #"{"commits":[{"commit":{"message":"One"}},{"commit":{"message":"Merge x: Two (#3)"}}]}"#
-        #expect(try Changelog.decodeMessages(Data(json.utf8)) == ["One", "Merge x: Two (#3)"])
+        #expect(entries == [ChangeEntry(id: 0, title: "Adds widescreen", number: 12, link: Rebirth.upstream.pullRequestURL(12))])
     }
 }
 
