@@ -125,11 +125,48 @@ public struct Builder: Sendable {
         return program
     }
 
+    /// The asset maker's project path relative to `source`.
+    /// Checks `extractor/SuperMetroid.RebirthAssets` (v1.5.9+) and `csharp/src/SuperMetroid.RebirthAssets` (older),
+    /// then searches `source` for `SuperMetroid.RebirthAssets.csproj` so future moves keep working.
+    public static func makerProject(in source: URL) -> String? {
+        let fm = FileManager.default
+        let projectFile = "SuperMetroid.RebirthAssets.csproj"
+        for relative in ["extractor/SuperMetroid.RebirthAssets", "csharp/src/SuperMetroid.RebirthAssets"] {
+            if fm.fileExists(atPath: source.appending(path: relative).appending(path: projectFile).path) {
+                return relative
+            }
+        }
+        let base = source.resolvingSymlinksInPath().standardizedFileURL.path
+        let skip: Set<String> = [".git", "godot", "bin", "obj", ".godot"]
+        guard let enumerator = fm.enumerator(
+            at: source,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) else { return nil }
+        for case let url as URL in enumerator {
+            if skip.contains(url.lastPathComponent) {
+                enumerator.skipDescendants()
+                continue
+            }
+            if url.lastPathComponent == projectFile {
+                let dir = url.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path
+                if dir.hasPrefix(base + "/") {
+                    return String(dir.dropFirst(base.count + 1))
+                }
+            }
+        }
+        return nil
+    }
+
     func buildMaker(env: [String: String], report: @escaping @Sendable (BuildEvent) -> Void) async throws -> String {
         let fm = FileManager.default
+        guard let project = Self.makerProject(in: folder.source) else {
+            throw BuildError.commandFailed(step: .maker, tool: "dotnet", status: 1,
+                                           output: "SuperMetroid.RebirthAssets.csproj not found in source.")
+        }
         let fresh = folder.root.appending(path: "assetsmaker.new", directoryHint: .isDirectory)
         try? fm.removeItem(at: fresh)
-        try await run(.maker, "dotnet", ["publish", "csharp/src/SuperMetroid.RebirthAssets", "-c", "Release", "-r", "osx-arm64",
+        try await run(.maker, "dotnet", ["publish", project, "-c", "Release", "-r", "osx-arm64",
                                          "--self-contained", "-o", fresh.path, "-nologo", "-clp:NoSummary"],
                       in: folder.source, env: env, report: report)
         try? fm.removeItem(at: folder.maker)

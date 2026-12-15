@@ -121,6 +121,38 @@ import Testing
         #expect(p?.doing == "Writing")
         #expect(MakerProgress("Unhandled exception") == nil)
     }
+
+    @Test func findsAssetMakerProjectAcrossSourceLayouts() throws {
+        let fm = FileManager.default
+        let base = fm.temporaryDirectory.appending(path: "maker-layout-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: base) }
+
+        // v1.5.9+ layout: extractor/SuperMetroid.RebirthAssets
+        let v159 = base.appending(path: "v159")
+        let v159Dir = v159.appending(path: "extractor/SuperMetroid.RebirthAssets")
+        try fm.createDirectory(at: v159Dir, withIntermediateDirectories: true)
+        try Data("<Project />".utf8).write(to: v159Dir.appending(path: "SuperMetroid.RebirthAssets.csproj"))
+        #expect(Builder.makerProject(in: v159) == "extractor/SuperMetroid.RebirthAssets")
+
+        // Older layout: csharp/src/SuperMetroid.RebirthAssets
+        let older = base.appending(path: "older")
+        let olderDir = older.appending(path: "csharp/src/SuperMetroid.RebirthAssets")
+        try fm.createDirectory(at: olderDir, withIntermediateDirectories: true)
+        try Data("<Project />".utf8).write(to: olderDir.appending(path: "SuperMetroid.RebirthAssets.csproj"))
+        #expect(Builder.makerProject(in: older) == "csharp/src/SuperMetroid.RebirthAssets")
+
+        // Future layout: moved to another subdirectory
+        let moved = base.appending(path: "moved")
+        let movedDir = moved.appending(path: "tools/assets/SuperMetroid.RebirthAssets")
+        try fm.createDirectory(at: movedDir, withIntermediateDirectories: true)
+        try Data("<Project />".utf8).write(to: movedDir.appending(path: "SuperMetroid.RebirthAssets.csproj"))
+        #expect(Builder.makerProject(in: moved) == "tools/assets/SuperMetroid.RebirthAssets")
+
+        // Missing project returns nil
+        let empty = base.appending(path: "empty")
+        try fm.createDirectory(at: empty, withIntermediateDirectories: true)
+        #expect(Builder.makerProject(in: empty) == nil)
+    }
 }
 
 @Suite struct GameFolderTests {
