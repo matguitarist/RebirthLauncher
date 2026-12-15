@@ -57,10 +57,10 @@ extension SelfTest {
             // The macOS export preset numbers itself after the project's own.
             let config = "[preset.0]\nname=\"Windows\"\n\n[preset.0.options]\n\n[preset.2]\nname=\"Linux\"\n"
             let preset = ExportPreset.appended(to: config, version: ExportPreset.shortVersion(from: "v1.3.6-test.1"))
-            check("the macOS preset comes next in order with version and arm64",
+            check("the macOS preset comes next in order with version and universal",
                   preset.contains("[preset.3]\n\nname=\"macOS\"")
                   && preset.contains("application/short_version=\"1.3.6\"")
-                  && preset.contains("binary_format/architecture=\"arm64\""))
+                  && preset.contains("binary_format/architecture=\"universal\""))
             check("the Godot version is read from Engine.csproj",
                   ExportPreset.godotVersion(csproj: "<Project Sdk=\"Godot.NET.Sdk/4.7.2\">") == "4.7.2")
             check("the asset maker's progress lines are read",

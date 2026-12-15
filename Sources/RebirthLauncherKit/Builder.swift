@@ -46,28 +46,58 @@ public struct Builder: Sendable {
         let env = try dotnetEnvironment()
 
         report(.started(.source))
+        let sourceStart = Date.now
         try await fetchSource(tag, report: report)
+        report(.line("Finished in \(Int(-sourceStart.timeIntervalSinceNow)) s", .source))
 
         report(.started(.godot))
+        let godotStart = Date.now
         let csproj = (try? String(contentsOf: folder.project.appending(path: "Engine.csproj"), encoding: .utf8)) ?? ""
         guard let version = ExportPreset.godotVersion(csproj: csproj) else { throw BuildError.noGodotVersion }
         let godot = try await ensureGodot(version, report: report)
+        report(.line("Finished in \(Int(-godotStart.timeIntervalSinceNow)) s", .godot))
 
-        report(.started(.maker))
-        let makerVersion = try await buildMaker(env: env, report: report)
+        let shortVersion = ExportPreset.shortVersion(from: tag)
+        let makerProject = Self.makerProject(in: folder.source)
+        let makerTree: String? = if let makerProject {
+            await makerTreeHash(in: folder.source, project: makerProject)
+        } else {
+            nil
+        }
+        let makerVersion: String
+        if !remakeAssets, let makerTree, makerTree == state.makerTree, let existing = state.assetsmaker,
+           FileManager.default.fileExists(atPath: folder.makerProgram.path) {
+            report(.skipped(.maker))
+            makerVersion = existing
+        } else {
+            report(.started(.maker))
+            let makerStart = Date.now
+            makerVersion = try await buildMaker(project: makerProject, version: shortVersion, env: env, report: report)
+            state.makerTree = makerTree
+            report(.line("Finished in \(Int(-makerStart.timeIntervalSinceNow)) s", .maker))
+        }
 
         if remakeAssets || makerVersion != state.assetsmaker || !FileManager.default.fileExists(atPath: folder.assets.path) {
             report(.started(.assets))
+            let assetsStart = Date.now
             try await makeAssets(rom: state.rom, report: report)
+            report(.line("Finished in \(Int(-assetsStart.timeIntervalSinceNow)) s", .assets))
         } else {
             report(.skipped(.assets))
         }
         state.assetsmaker = makerVersion
 
         report(.started(.export))
-        try await export(godot: godot, env: env, version: ExportPreset.shortVersion(from: tag), report: report)
+        let exportStart = Date.now
+        let gameVersion = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
+        try await export(godot: godot, env: env, shortVersion: shortVersion, gameVersion: gameVersion, report: report)
         try GameBundle.link(folder, makerVersion: makerVersion)
         try MusicPack.apply(pack: state.musicPack.map { URL(filePath: $0) }, assets: folder.assets)
+        let pruned = Self.pruneUnusedEngines(in: folder.engines, keeping: version)
+        if !pruned.isEmpty {
+            report(.line("Removed old Godot engines: \(pruned.joined(separator: ", "))", .export))
+        }
+        report(.line("Finished in \(Int(-exportStart.timeIntervalSinceNow)) s", .export))
 
         state.tag = tag
         state.built = .now
@@ -158,26 +188,73 @@ public struct Builder: Sendable {
         return nil
     }
 
-    func buildMaker(env: [String: String], report: @escaping @Sendable (BuildEvent) -> Void) async throws -> String {
+    func buildMaker(project: String?, version: String, env: [String: String], report: @escaping @Sendable (BuildEvent) -> Void) async throws -> String {
         let fm = FileManager.default
-        guard let project = Self.makerProject(in: folder.source) else {
+        guard let project else {
             throw BuildError.commandFailed(step: .maker, tool: "dotnet", status: 1,
                                            output: "SuperMetroid.RebirthAssets.csproj not found in source.")
         }
         let fresh = folder.root.appending(path: "assetsmaker.new", directoryHint: .isDirectory)
         try? fm.removeItem(at: fresh)
+        let sourceDir = folder.source.resolvingSymlinksInPath()
         try await run(.maker, "dotnet", ["publish", project, "-c", "Release", "-r", "osx-arm64",
-                                         "--self-contained", "-o", fresh.path, "-nologo", "-clp:NoSummary"],
-                      in: folder.source, env: env, report: report)
+                                         "--self-contained", "-p:Version=\(version)",
+                                         "-p:DebugSymbols=false", "-p:DebugType=none",
+                                         "-p:PublishDocumentationFiles=false",
+                                         "-p:CopyOutputSymbolsToPublishDirectory=false",
+                                         "-o", fresh.path, "-nologo", "-clp:NoSummary"],
+                      in: sourceDir, env: env, report: report)
+        Self.stripUnusedMakerArtifacts(in: fresh)
         try? fm.removeItem(at: folder.maker)
         try fm.moveItem(at: fresh, to: folder.maker)
         // The maker ends when its input closes, so its input stays open while it answers.
         let out = try await Shell.run(folder.makerProgram.path, ["--version"], options: .init(input: .open, timeout: .seconds(60)))
-        let version = out.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard out.succeeded, !version.isEmpty else {
+        let makerVersion = out.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard out.succeeded, !makerVersion.isEmpty else {
             throw BuildError.commandFailed(step: .maker, tool: GameBundle.makerName, status: out.status, output: out.message)
         }
-        return version
+        return makerVersion
+    }
+
+    /// Removes debug symbols and XML documentation files from a published maker folder.
+    static func stripUnusedMakerArtifacts(in directory: URL) {
+        let fm = FileManager.default
+        guard let items = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil) else { return }
+        let dropExtensions: Set<String> = ["dsym", "pdb", "xml"]
+        for item in items where dropExtensions.contains(item.pathExtension.lowercased()) {
+            try? fm.removeItem(at: item)
+        }
+    }
+
+    /// Git tree hash of the asset maker's source folders (`extractor` / `csharp` and `core`), for skipping unchanged rebuilds.
+    func makerTreeHash(in source: URL, project: String) async -> String? {
+        let fm = FileManager.default
+        let top = project.split(separator: "/").first.map(String.init)
+        let dirs = ([top, "core"].compactMap { $0 }).filter {
+            fm.fileExists(atPath: source.appending(path: $0).path)
+        }
+        guard !dirs.isEmpty else { return nil }
+        let specs = dirs.map { "HEAD:\($0)" }
+        guard let out = try? await Shell.run("git", ["rev-parse"] + specs, options: .init(directory: source)),
+              out.succeeded else { return nil }
+        let hash = out.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return hash.isEmpty ? nil : hash
+    }
+
+    /// Removes old Godot engine versions in `engines`, keeping `current`. Returns removed version folder names.
+    @discardableResult
+    public static func pruneUnusedEngines(in engines: URL, keeping current: String) -> [String] {
+        let fm = FileManager.default
+        guard let items = try? fm.contentsOfDirectory(at: engines, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]) else {
+            return []
+        }
+        var removed: [String] = []
+        for item in items where item.lastPathComponent != current {
+            if (try? fm.removeItem(at: item)) != nil {
+                removed.append(item.lastPathComponent)
+            }
+        }
+        return removed.sorted()
     }
 
     func makeAssets(rom: String?, report: @escaping @Sendable (BuildEvent) -> Void) async throws {
@@ -218,21 +295,25 @@ public struct Builder: Sendable {
         return file
     }
 
-    func export(godot: URL, env: [String: String], version: String, report: @escaping @Sendable (BuildEvent) -> Void) async throws {
+    func export(godot: URL, env: [String: String], shortVersion: String, gameVersion: String, report: @escaping @Sendable (BuildEvent) -> Void) async throws {
         let fm = FileManager.default
-        let presets = folder.project.appending(path: "export_presets.cfg")
-        let project = folder.project.appending(path: "project.godot")
+        let projectDir = folder.project.resolvingSymlinksInPath()
+        let presets = projectDir.appending(path: "export_presets.cfg")
+        let project = projectDir.appending(path: "project.godot")
         let edited = ["godot/export_presets.cfg", "godot/project.godot"]
-        try await run(.export, "git", ["checkout", "--"] + edited, in: folder.source, report: report)
+        try await run(.export, "git", ["checkout", "--"] + edited, in: folder.source.resolvingSymlinksInPath(), report: report)
         let config = try String(contentsOf: presets, encoding: .utf8)
-        try ExportPreset.appended(to: config, version: version).write(to: presets, atomically: true, encoding: .utf8)
-        // The game's own name instead of the project's "Engine": its window, the Dock, the menu bar.
         let settings = try String(contentsOf: project, encoding: .utf8)
-        try ExportPreset.renamed(projectGodot: settings).write(to: project, atomically: true, encoding: .utf8)
-        defer { Task { _ = try? await Shell.run("git", ["checkout", "--"] + edited, options: .init(directory: folder.source)) } }
+        defer {
+            try? config.write(to: presets, atomically: true, encoding: .utf8)
+            try? settings.write(to: project, atomically: true, encoding: .utf8)
+        }
+        try ExportPreset.appended(to: config, version: shortVersion).write(to: presets, atomically: true, encoding: .utf8)
+        // The game's own name and version instead of the project's "Engine": its window, the Dock, the menu bar.
+        try ExportPreset.renamed(projectGodot: settings, version: gameVersion).write(to: project, atomically: true, encoding: .utf8)
 
         report(.progress(nil, "Importing"))
-        try await run(.export, godot.path, ["--headless", "--path", ".", "--import"], in: folder.project, env: env, report: report)
+        try await run(.export, godot.path, ["--headless", "--path", ".", "--import"], in: projectDir, env: env, report: report)
         let fresh = folder.root.appending(path: "build.new", directoryHint: .isDirectory)
         try? fm.removeItem(at: fresh)
         try fm.createDirectory(at: fresh, withIntermediateDirectories: true)
@@ -243,11 +324,11 @@ public struct Builder: Sendable {
         // import done and goes through.
         let arguments = ["--headless", "--path", ".", "--export-release", ExportPreset.name, built.path]
         do {
-            try await run(.export, godot.path, arguments, in: folder.project, env: env, report: report)
+            try await run(.export, godot.path, arguments, in: projectDir, env: env, report: report)
         } catch BuildError.commandFailed(_, _, let status, _) where Builder.isCrash(status) {
             report(.line("Godot crashed (code \(status)); exporting again", .export))
             try? fm.removeItem(at: built)
-            try await run(.export, godot.path, arguments, in: folder.project, env: env, report: report)
+            try await run(.export, godot.path, arguments, in: projectDir, env: env, report: report)
         }
         // Signed ad hoc for this Mac only. Godot's own signing gets the game killed at start.
         report(.progress(nil, "Signing"))

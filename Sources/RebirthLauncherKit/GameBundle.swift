@@ -78,7 +78,7 @@ public enum ExportPreset {
 
         [preset.\(n).options]
 
-        binary_format/architecture="arm64"
+        binary_format/architecture="universal"
         application/bundle_identifier="local.personal.supermetroidrebirth"
         application/short_version="\(version)"
         application/version="1"
@@ -96,9 +96,19 @@ public enum ExportPreset {
     /// The project's own name, which named the saves folder of builds before the rename.
     public static let projectName = "Engine"
 
-    /// project.godot with `config/name` set to `name`, for the export only.
-    public static func renamed(projectGodot: String, to name: String = gameName) -> String {
-        projectGodot.replacing(/(?m)^config\/name=".*"$/, with: "config/name=\"\(name)\"")
+    /// project.godot with `config/name` set to `name` and `config/version` stamped, for the export only.
+    public static func renamed(projectGodot: String, to name: String = gameName, version: String? = nil) -> String {
+        var out = projectGodot.replacing(/(?m)^config\/name=".*"$/, with: "config/name=\"\(name)\"")
+        if let version, !version.isEmpty {
+            if out.contains(/(?m)^config\/version=/) {
+                out = out.replacing(/(?m)^config\/version=".*"$/, with: "config/version=\"\(version)\"")
+            } else {
+                out = out.replacing(/(?m)^(config\/name=".*")$/) { match in
+                    "\(match.output.1)\nconfig/version=\"\(version)\""
+                }
+            }
+        }
+        return out
     }
 
     /// The Godot version the project builds with, from Engine.csproj ("Godot.NET.Sdk/4.7.2").

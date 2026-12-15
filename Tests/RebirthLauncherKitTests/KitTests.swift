@@ -80,7 +80,7 @@ import Testing
         let out = ExportPreset.appended(to: "[preset.0]\n[preset.0.options]\n[preset.1]\n", version: "1.3.6")
         #expect(out.contains("[preset.2]"))
         #expect(out.contains("[preset.2.options]"))
-        #expect(out.contains("binary_format/architecture=\"arm64\""))
+        #expect(out.contains("binary_format/architecture=\"universal\""))
         #expect(out.contains("application/short_version=\"1.3.6\""))
         #expect(out.contains("exclude_filter=\"assets/*, recomplauncher.json, game/icon/*.png, game/icon/*.ico\""))
         #expect(ExportPreset.appended(to: "").contains("[preset.0]"))
@@ -96,6 +96,12 @@ import Testing
     @Test func renamesTheGame() {
         let out = ExportPreset.renamed(projectGodot: "[application]\n\nconfig/name=\"Engine\"\nrun/main_scene=\"x\"\n")
         #expect(out == "[application]\n\nconfig/name=\"Super Metroid Rebirth\"\nrun/main_scene=\"x\"\n")
+
+        let stamped = ExportPreset.renamed(projectGodot: "[application]\n\nconfig/name=\"Engine\"\nrun/main_scene=\"x\"\n", version: "1.5.9")
+        #expect(stamped == "[application]\n\nconfig/name=\"Super Metroid Rebirth\"\nconfig/version=\"1.5.9\"\nrun/main_scene=\"x\"\n")
+
+        let restamped = ExportPreset.renamed(projectGodot: stamped, version: "1.6.0")
+        #expect(restamped == "[application]\n\nconfig/name=\"Super Metroid Rebirth\"\nconfig/version=\"1.6.0\"\nrun/main_scene=\"x\"\n")
     }
 
     @Test func carriesSavesOverOnce() throws {
@@ -152,6 +158,32 @@ import Testing
         let empty = base.appending(path: "empty")
         try fm.createDirectory(at: empty, withIntermediateDirectories: true)
         #expect(Builder.makerProject(in: empty) == nil)
+    }
+
+    @Test func stripsUnusedMakerArtifactsAndPrunesOldEngines() throws {
+        let fm = FileManager.default
+        let base = fm.temporaryDirectory.appending(path: "builder-clean-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: base) }
+
+        let maker = base.appending(path: "maker")
+        try fm.createDirectory(at: maker.appending(path: "SuperMetroidRebirthAssets.dSYM"), withIntermediateDirectories: true)
+        try Data("bin".utf8).write(to: maker.appending(path: GameBundle.makerName))
+        try Data("pdb".utf8).write(to: maker.appending(path: "Rebirth.Core.pdb"))
+        try Data("xml".utf8).write(to: maker.appending(path: "Rebirth.Core.xml"))
+        Builder.stripUnusedMakerArtifacts(in: maker)
+        #expect(fm.fileExists(atPath: maker.appending(path: GameBundle.makerName).path))
+        #expect(!fm.fileExists(atPath: maker.appending(path: "Rebirth.Core.pdb").path))
+        #expect(!fm.fileExists(atPath: maker.appending(path: "Rebirth.Core.xml").path))
+        #expect(!fm.fileExists(atPath: maker.appending(path: "SuperMetroidRebirthAssets.dSYM").path))
+
+        let engines = base.appending(path: "engine")
+        try fm.createDirectory(at: engines.appending(path: "4.6.1"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: engines.appending(path: "4.7.1"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: engines.appending(path: "4.7.2"), withIntermediateDirectories: true)
+        let removed = Builder.pruneUnusedEngines(in: engines, keeping: "4.7.2")
+        #expect(removed == ["4.6.1", "4.7.1"])
+        #expect(fm.fileExists(atPath: engines.appending(path: "4.7.2").path))
+        #expect(!fm.fileExists(atPath: engines.appending(path: "4.6.1").path))
     }
 }
 

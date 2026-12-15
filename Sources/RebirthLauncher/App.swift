@@ -26,6 +26,7 @@ struct RebirthLauncherApp: App {
                 .themed()
                 .overlay { if GridOverlay.enabled { GridOverlay() } }
                 .frame(minWidth: 760, minHeight: 600)
+                .onAppear { delegate.onTerminate = { model.stopBuilding() } }
         }
         .defaultSize(width: 1080, height: 860)
         .windowToolbarStyle(.unified)
@@ -71,10 +72,16 @@ struct RebirthLauncherApp: App {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    var onTerminate: (@MainActor () -> Void)?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Started from a terminal, the process is not a foreground app yet.
         NSApp.setActivationPolicy(.regular)
         NSApp.activate()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        onTerminate?()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }

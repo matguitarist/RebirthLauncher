@@ -64,6 +64,8 @@ public struct LauncherState: Codable, Equatable, Sendable {
     public var tag: String?
     /// The asset maker's version the assets were made with.
     public var assetsmaker: String?
+    /// Git tree hash of the asset maker's source folders when last built, to skip rebuilding when unchanged.
+    public var makerTree: String?
     /// Offer test builds (vX.Y.Z-test.N) too.
     public var test: Bool?
     /// When the game was built.
@@ -71,10 +73,11 @@ public struct LauncherState: Codable, Equatable, Sendable {
     /// Optional folder of MSU-1 (.pcm) or WAV music tracks, linked into assets/music/.
     public var musicPack: String?
 
-    public init(rom: String? = nil, tag: String? = nil, assetsmaker: String? = nil, test: Bool? = nil, built: Date? = nil, musicPack: String? = nil) {
+    public init(rom: String? = nil, tag: String? = nil, assetsmaker: String? = nil, makerTree: String? = nil, test: Bool? = nil, built: Date? = nil, musicPack: String? = nil) {
         self.rom = rom
         self.tag = tag
         self.assetsmaker = assetsmaker
+        self.makerTree = makerTree
         self.test = test
         self.built = built
         self.musicPack = musicPack

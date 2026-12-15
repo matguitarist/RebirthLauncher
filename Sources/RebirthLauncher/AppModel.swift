@@ -72,6 +72,7 @@ final class AppModel {
     var page: Page? = .game
     var settingsTab: SettingsTab = .general
     private var buildTask: Task<Void, Never>?
+    private var terminationObserver: NSObjectProtocol?
 
     init(folder: GameFolder, log: LogStore) {
         self.folder = folder
@@ -190,6 +191,7 @@ final class AppModel {
                 }
                 state.tag = built.tag
                 state.assetsmaker = built.assetsmaker
+                state.makerTree = built.makerTree
                 state.built = built.built
                 saveState()
                 build = nil
@@ -219,8 +221,11 @@ final class AppModel {
             progress.detail = ""
             log.post(.info, step.title, source: "Build")
         case .skipped(let step):
+            for earlier in BuildStep.allCases.prefix(while: { $0 != step }) where !progress.skipped.contains(earlier) {
+                progress.done.insert(earlier)
+            }
             progress.skipped.insert(step)
-            log.post(.info, "\(step.title): the assets are current", source: "Build")
+            log.post(.info, "\(step.title): already current", source: "Build")
         case .progress(let fraction, let text):
             progress.fraction = fraction
             progress.detail = text
@@ -269,11 +274,34 @@ final class AppModel {
                     self.notice = String(localized: "The game didn't start: \(error?.localizedDescription ?? "")")
                     return
                 }
-                while !app.isTerminated { try? await Task.sleep(for: .seconds(1)) }
-                self.isPlaying = false
-                self.log.post(.info, "The game quit", source: "Game")
+                self.watchTermination(of: app)
             }
         }
+    }
+
+    private func watchTermination(of app: NSRunningApplication) {
+        let pid = app.processIdentifier
+        terminationObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didTerminateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            if let terminated = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+               terminated.processIdentifier == pid {
+                Task { @MainActor in self?.finishPlaying() }
+            }
+        }
+        if app.isTerminated { finishPlaying() }
+    }
+
+    private func finishPlaying() {
+        guard isPlaying else { return }
+        if let observer = terminationObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(observer)
+            terminationObserver = nil
+        }
+        isPlaying = false
+        log.post(.info, "The game quit", source: "Game")
     }
 
     // MARK: Settings
