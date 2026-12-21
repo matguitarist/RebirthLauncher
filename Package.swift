@@ -14,7 +14,7 @@ let package = Package(
         // Godot's zip, its export templates, and the ROM read out of a .zip, shared by my Mac apps.
         .package(url: "https://github.com/matguitarist/ArchiveKit", from: "0.3.0"),
         // Rebirth's releases and Godot's downloads with progress and retries, shared by my apps.
-        .package(url: "https://github.com/matguitarist/DownloadKit", from: "0.3.0"),
+        .package(url: "https://github.com/matguitarist/DownloadKit", from: "0.4.0"),
         // state.json saved atomically, shared by my Mac apps.
         .package(url: "https://github.com/matguitarist/FileKit", from: "0.4.0"),
         // The self-test's lines and exit code, the snapshots and the /tmp guard, shared by my Mac apps.
