@@ -6,7 +6,7 @@ let package = Package(
     platforms: [.macOS(.v26)],
     dependencies: [
         // The language picker, window behavior, layout probes and grid overlay, shared by my Mac apps. No Sparkle.
-        .package(url: "https://github.com/matguitarist/AppShellKit", from: "0.3.0"),
+        .package(url: "https://github.com/matguitarist/AppShellKit", from: "0.4.1"),
         // The Log page's viewer and the app's own log, shared by my Mac apps.
         .package(url: "https://github.com/matguitarist/LogKit", from: "0.7.0"),
         // git, dotnet, Godot and codesign, with output read line by line and a stop that ends them, shared by my Mac apps.
