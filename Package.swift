@@ -16,7 +16,7 @@ let package = Package(
         // Rebirth's releases and Godot's downloads with progress and retries, shared by my apps.
         .package(url: "https://github.com/matguitarist/DownloadKit", from: "0.3.0"),
         // state.json saved atomically, shared by my Mac apps.
-        .package(url: "https://github.com/matguitarist/FileKit", from: "0.3.0"),
+        .package(url: "https://github.com/matguitarist/FileKit", from: "0.4.0"),
         // The self-test's lines and exit code, the snapshots and the /tmp guard, shared by my Mac apps.
         .package(url: "https://github.com/matguitarist/AppTestKit", from: "0.3.0"),
         // Upstream update checking, versioned changelogs, and shared launcher screens.
