@@ -10,17 +10,17 @@ let package = Package(
         // The Log page's viewer and the app's own log, shared by my Mac apps.
         .package(url: "https://github.com/matguitarist/LogKit", from: "0.7.0"),
         // git, dotnet, Godot and codesign, with output read line by line and a stop that ends them, shared by my Mac apps.
-        .package(url: "https://github.com/matguitarist/ProcessKit", from: "0.3.0"),
+        .package(url: "https://github.com/matguitarist/ProcessKit", from: "0.4.0"),
         // Godot's zip, its export templates, and the ROM read out of a .zip, shared by my Mac apps.
-        .package(url: "https://github.com/matguitarist/ArchiveKit", from: "0.3.0"),
+        .package(url: "https://github.com/matguitarist/ArchiveKit", from: "0.3.2"),
         // Rebirth's releases and Godot's downloads with progress and retries, shared by my apps.
         .package(url: "https://github.com/matguitarist/DownloadKit", from: "0.4.0"),
         // state.json saved atomically, shared by my Mac apps.
         .package(url: "https://github.com/matguitarist/FileKit", from: "0.4.0"),
         // The self-test's lines and exit code, the snapshots and the /tmp guard, shared by my Mac apps.
-        .package(url: "https://github.com/matguitarist/AppTestKit", from: "0.3.0"),
+        .package(url: "https://github.com/matguitarist/AppTestKit", from: "0.3.1"),
         // Upstream update checking, versioned changelogs, and shared launcher screens.
-        .package(url: "https://github.com/matguitarist/LauncherKit", from: "0.6.0"),
+        .package(url: "https://github.com/matguitarist/LauncherKit", from: "0.9.4"),
     ],
     targets: [
         // Rules and data logic with no SwiftUI, so tests run without the app.
