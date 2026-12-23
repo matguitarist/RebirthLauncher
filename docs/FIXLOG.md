@@ -1,5 +1,19 @@
 # Fix log
 
+## 2026-12-23 Saves could be deleted by an update
+
+Symptom: none yet, found while testing v2.1.8. Since v2.0.x the game moves saves, mods and options beside its program, inside `SuperMetroidRebirth.app`, which the next build deletes.
+Cause: `Builder.export` replaced the app without looking inside, and nothing told the game to keep its files elsewhere.
+Fix: `GameBundle.stamp` sets `RECOMPLAUNCHER_DATA` in the app's Info.plist and `AppModel.play` passes it, so the files stay in Godot's user folder; `GameSaves.takeOut` moves out any already inside before the app is started or replaced.
+Rule: Before replacing an app you built, check what the program itself writes inside it; after an upstream update, run the game with a save and see where the save ends up.
+
+## 2026-12-23 Building v2.1.8 fails: "This version doesn't say which Godot it needs"
+
+Symptom: Updating to v2.1.8 stopped at the Godot step. Past it, the export "succeeded" with an app that held no game code.
+Cause: Upstream moved the project from `godot/` to `Game/` and now builds on its own Godot fork (`Godot.NET.Sdk/4.7.2-rebirth.7`), whose packages the official editor doesn't take. Our universal preset then failed to link the arm64-only Luau library, and Godot exits 0 when the C# build fails.
+Fix: `SourceLayout` finds the project, `GodotEdition` reads the fork and names its Mac editor, the preset is arm64 with the fork's template, the project's own macOS preset is used when it has one, and `GameBundle.holdsCode` fails an export without code and logs Godot's hidden build errors.
+Rule: Never trust Godot's exit code for an export: check the app holds `data_*/*.dylib`. And a live build isn't done until the game was started and seen running.
+
 ## 2026-12-15 macOS export fails with "godot_macos_release.arm64 not found"
 
 Symptom: Exporting v1.5.9 failed at the export step with `ERROR: Export: Requested template binary "godot_macos_release.arm64" not found. It might be missing from your template archive.`

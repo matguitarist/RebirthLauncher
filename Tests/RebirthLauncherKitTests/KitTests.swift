@@ -117,8 +117,109 @@ import Testing
     }
 
     @Test func readsGodotsVersion() {
-        #expect(ExportPreset.godotVersion(csproj: #"<Project Sdk="Godot.NET.Sdk/4.7.2">"#) == "4.7.2")
-        #expect(ExportPreset.godotVersion(csproj: "<Project>") == nil)
+        let official = GodotEdition(csproj: #"<Project Sdk="Godot.NET.Sdk/4.7.2">"#)
+        #expect(official?.id == "4.7.2")
+        #expect(official?.fork == nil)
+        #expect(official?.downloads == "https://github.com/godotengine/godot/releases/download/4.7.2-stable")
+        #expect(GodotEdition(csproj: "<Project>") == nil)
+    }
+
+    @Test func readsTheForksGodot() {
+        let fork = GodotEdition(csproj: #"<Project Sdk="Godot.NET.Sdk/4.7.2-rebirth.7">"#)
+        #expect(fork?.id == "4.7.2-rebirth.7")
+        #expect(fork?.version == "4.7.2")
+        #expect(fork?.downloads == "https://github.com/MrJackSpade/godot/releases/download/rebirth-4.7.2-macos-editor-7")
+        #expect(fork?.editorZip == "rebirth_editor_macos_arm64.zip")
+        #expect(fork?.program == "rebirth_editor_macos_arm64/godot.macos.editor.arm64.mono")
+    }
+
+    @Test func usesTheProjectsOwnMacPreset() {
+        let windows = "[preset.0]\n\nname=\"Windows Desktop\"\nplatform=\"Windows Desktop\"\ninclude_filter=\"game/world/*\"\nexclude_filter=\"addons/*\"\n\n[preset.0.options]\n\ncustom_template/release=\"res://.rebirth-engine/w.exe\"\n"
+        #expect(ExportPreset.own(in: windows) == nil)
+        let mac = windows + "\n[preset.1]\n\nname=\"macOS\"\nplatform=\"macOS\"\n\n[preset.1.options]\n\ncustom_template/release=\"res://.rebirth-engine/m.zip\"\n"
+        #expect(ExportPreset.own(in: mac) == ExportPreset.Own(name: "macOS", template: ".rebirth-engine/m.zip"))
+        // Ours holds what the project's other builds hold, and names no template.
+        let ours = ExportPreset.appended(to: windows)
+        #expect(ExportPreset.own(in: ours) == ExportPreset.Own(name: "macOS", template: nil))
+        #expect(ours.components(separatedBy: "include_filter=\"game/world/*\"").count == 3)
+        #expect(ours.components(separatedBy: "exclude_filter=\"addons/*\"").count == 3)
+        // On the fork's Godot, it is for Apple Silicon alone, with the fork's template.
+        let fork = ExportPreset.appended(to: windows, template: ExportPreset.forkTemplate)
+        #expect(ExportPreset.own(in: fork)?.template == ExportPreset.forkTemplate)
+        #expect(fork.contains("binary_format/architecture=\"arm64\""))
+    }
+
+    @Test func takesTheSavesOutOfTheApp() throws {
+        let fm = FileManager.default
+        let base = fm.temporaryDirectory.appending(path: "takeout-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: base) }
+        let app = base.appending(path: "Game.app"), player = base.appending(path: "player")
+        let macos = app.appending(path: "Contents/MacOS")
+        try fm.createDirectory(at: macos.appending(path: "saves"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: player.appending(path: "saves"), withIntermediateDirectories: true)
+        try Data("new".utf8).write(to: macos.appending(path: "saves/slot1.json"))
+        try Data("old".utf8).write(to: player.appending(path: "saves/slot1.json"))
+        try Data("options".utf8).write(to: player.appending(path: "options.json"))
+        #expect(try GameSaves.takeOut(of: app, into: player) == ["saves"])
+        #expect(try String(contentsOf: player.appending(path: "saves/slot1.json"), encoding: .utf8) == "new")
+        #expect(try String(contentsOf: player.appending(path: "options.json"), encoding: .utf8) == "options")
+        let aside = try #require(try fm.contentsOfDirectory(atPath: player.path).first { $0.hasPrefix("saves before ") })
+        #expect(try String(contentsOf: player.appending(path: "\(aside)/slot1.json"), encoding: .utf8) == "old")
+        #expect(try GameSaves.takeOut(of: app, into: player).isEmpty)
+    }
+
+    @Test func stampsTheVersionAndTheSavesFolder() throws {
+        let fm = FileManager.default
+        let app = fm.temporaryDirectory.appending(path: "stamp-\(UUID().uuidString).app")
+        defer { try? fm.removeItem(at: app) }
+        try fm.createDirectory(at: app.appending(path: "Contents"), withIntermediateDirectories: true)
+        let file = app.appending(path: "Contents/Info.plist")
+        try PropertyListSerialization.data(fromPropertyList: ["CFBundleName": "G", "CFBundleShortVersionString": "1.0.0"], format: .xml, options: 0).write(to: file)
+        try GameBundle.stamp(app, version: "2.2.0", player: URL(filePath: "/p/Super Metroid Rebirth"))
+        let info = try #require(NSDictionary(contentsOf: file))
+        #expect(info["CFBundleName"] as? String == "G")
+        #expect(info["CFBundleShortVersionString"] as? String == "2.2.0")
+        #expect(info["LSEnvironment"] as? [String: String] == ["RECOMPLAUNCHER_DATA": "/p/Super Metroid Rebirth"])
+    }
+
+    @Test func tellsAnExportWithoutTheGamesCode() throws {
+        let fm = FileManager.default
+        let app = fm.temporaryDirectory.appending(path: "code-\(UUID().uuidString).app")
+        defer { try? fm.removeItem(at: app) }
+        let resources = app.appending(path: "Contents/Resources")
+        try fm.createDirectory(at: resources, withIntermediateDirectories: true)
+        #expect(!GameBundle.holdsCode(app))
+        let data = resources.appending(path: "data_Engine_macos_arm64")
+        try fm.createDirectory(at: data, withIntermediateDirectories: true)
+        #expect(!GameBundle.holdsCode(app))
+        try Data().write(to: data.appending(path: "Engine.dylib"))
+        #expect(GameBundle.holdsCode(app))
+    }
+
+    @Test func readsTheErrorsGodotKeepsToItself() throws {
+        let fm = FileManager.default
+        let logs = fm.temporaryDirectory.appending(path: "logs-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: logs) }
+        try fm.createDirectory(at: logs.appending(path: "a_ExportRelease"), withIntermediateDirectories: true)
+        try Data("Restored\n\tGame.cs(3,4): error CS0103: no such name\n\tExec: clang: error: linker command failed\n".utf8)
+            .write(to: logs.appending(path: "a_ExportRelease/msbuild_log.txt"))
+        #expect(Builder.godotBuildErrors(since: .distantPast, in: logs)
+            == ["Game.cs(3,4): error CS0103: no such name", "Exec: clang: error: linker command failed"])
+        #expect(Builder.godotBuildErrors(since: .distantFuture, in: logs).isEmpty)
+    }
+
+    @Test func findsTheGodotProjectAcrossSourceLayouts() throws {
+        let fm = FileManager.default
+        let base = fm.temporaryDirectory.appending(path: "game-layout-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: base) }
+        for path in ["Game", "godot", "apps/desktop"] {
+            let source = base.appending(path: UUID().uuidString)
+            let project = source.appending(path: path)
+            try fm.createDirectory(at: project, withIntermediateDirectories: true)
+            #expect(SourceLayout.gameProject(in: source) == nil)
+            try Data("<Project />".utf8).write(to: project.appending(path: "Engine.csproj"))
+            #expect(SourceLayout.gameProject(in: source) == path)
+        }
     }
 
     @Test func readsMakerProgress() {
@@ -133,31 +234,37 @@ import Testing
         let base = fm.temporaryDirectory.appending(path: "maker-layout-\(UUID().uuidString)")
         defer { try? fm.removeItem(at: base) }
 
+        // v2.1.0+ layout: Extractor/Assets
+        let v210 = base.appending(path: "v210")
+        try fm.createDirectory(at: v210.appending(path: "Extractor/Assets"), withIntermediateDirectories: true)
+        try Data("<Project />".utf8).write(to: v210.appending(path: "Extractor/Assets/SuperMetroid.RebirthAssets.csproj"))
+        #expect(SourceLayout.makerProject(in: v210) == "Extractor/Assets")
+
         // v1.5.9+ layout: extractor/SuperMetroid.RebirthAssets
         let v159 = base.appending(path: "v159")
         let v159Dir = v159.appending(path: "extractor/SuperMetroid.RebirthAssets")
         try fm.createDirectory(at: v159Dir, withIntermediateDirectories: true)
         try Data("<Project />".utf8).write(to: v159Dir.appending(path: "SuperMetroid.RebirthAssets.csproj"))
-        #expect(Builder.makerProject(in: v159) == "extractor/SuperMetroid.RebirthAssets")
+        #expect(SourceLayout.makerProject(in: v159) == "extractor/SuperMetroid.RebirthAssets")
 
         // Older layout: csharp/src/SuperMetroid.RebirthAssets
         let older = base.appending(path: "older")
         let olderDir = older.appending(path: "csharp/src/SuperMetroid.RebirthAssets")
         try fm.createDirectory(at: olderDir, withIntermediateDirectories: true)
         try Data("<Project />".utf8).write(to: olderDir.appending(path: "SuperMetroid.RebirthAssets.csproj"))
-        #expect(Builder.makerProject(in: older) == "csharp/src/SuperMetroid.RebirthAssets")
+        #expect(SourceLayout.makerProject(in: older) == "csharp/src/SuperMetroid.RebirthAssets")
 
         // Future layout: moved to another subdirectory
         let moved = base.appending(path: "moved")
         let movedDir = moved.appending(path: "tools/assets/SuperMetroid.RebirthAssets")
         try fm.createDirectory(at: movedDir, withIntermediateDirectories: true)
         try Data("<Project />".utf8).write(to: movedDir.appending(path: "SuperMetroid.RebirthAssets.csproj"))
-        #expect(Builder.makerProject(in: moved) == "tools/assets/SuperMetroid.RebirthAssets")
+        #expect(SourceLayout.makerProject(in: moved) == "tools/assets/SuperMetroid.RebirthAssets")
 
         // Missing project returns nil
         let empty = base.appending(path: "empty")
         try fm.createDirectory(at: empty, withIntermediateDirectories: true)
-        #expect(Builder.makerProject(in: empty) == nil)
+        #expect(SourceLayout.makerProject(in: empty) == nil)
     }
 
     @Test func stripsUnusedMakerArtifactsAndPrunesOldEngines() throws {

@@ -21,6 +21,8 @@ public enum BuildEvent: Sendable {
 public enum BuildError: Error, Equatable {
     case noDotnet
     case noGodotVersion
+    /// The version needs a build of the project's Godot fork that was never released for the Mac.
+    case noMacGodot(String)
     case noROM
     case romNotInArchive
     case notTheROM(String)
@@ -53,12 +55,20 @@ public struct Builder: Sendable {
         report(.started(.godot))
         let godotStart = Date.now
         let csproj = (try? String(contentsOf: folder.project.appending(path: "Engine.csproj"), encoding: .utf8)) ?? ""
-        guard let version = ExportPreset.godotVersion(csproj: csproj) else { throw BuildError.noGodotVersion }
-        let godot = try await ensureGodot(version, report: report)
+        guard let edition = GodotEdition(csproj: csproj) else { throw BuildError.noGodotVersion }
+        let godot = try await ensureGodot(edition, report: report)
+        let presets = (try? String(contentsOf: folder.project.appending(path: "export_presets.cfg"), encoding: .utf8)) ?? ""
+        let own = ExportPreset.own(in: presets)
+        let template = own == nil && edition.fork != nil ? ExportPreset.forkTemplate : own?.template
+        if let template {
+            try await fetchForkTemplate(template, edition: edition, report: report)
+        } else {
+            try await ensureTemplate(edition.version, report: report)
+        }
         report(.line("Finished in \(Int(-godotStart.timeIntervalSinceNow)) s", .godot))
 
         let shortVersion = ExportPreset.shortVersion(from: tag)
-        let makerProject = Self.makerProject(in: folder.source)
+        let makerProject = SourceLayout.makerProject(in: folder.source)
         let makerTree: String? = if let makerProject {
             await makerTreeHash(in: folder.source, project: makerProject)
         } else {
@@ -90,10 +100,11 @@ public struct Builder: Sendable {
         report(.started(.export))
         let exportStart = Date.now
         let gameVersion = tag.hasPrefix("v") ? String(tag.dropFirst()) : tag
-        try await export(godot: godot, env: env, shortVersion: shortVersion, gameVersion: gameVersion, report: report)
+        try await export(godot: godot, buildsFirst: edition.fork != nil, template: template, env: env, shortVersion: shortVersion, gameVersion: gameVersion, report: report)
+        try GameSaves.carryOver(in: folder.player.deletingLastPathComponent())
         try GameBundle.link(folder, makerVersion: makerVersion)
         try MusicPack.apply(pack: state.musicPack.map { URL(filePath: $0) }, assets: folder.assets)
-        let pruned = Self.pruneUnusedEngines(in: folder.engines, keeping: version)
+        let pruned = Self.pruneUnusedEngines(in: folder.engines, keeping: edition.id)
         if !pruned.isEmpty {
             report(.line("Removed old Godot engines: \(pruned.joined(separator: ", "))", .export))
         }
@@ -117,75 +128,87 @@ public struct Builder: Sendable {
         } else {
             try await run(.source, "git", ["fetch", "--depth", "1", "origin", "tag", tag, "--progress"], in: folder.source, env: env, report: report)
             try await run(.source, "git", ["checkout", "-f", tag], in: folder.source, env: env, report: report)
-            try await run(.source, "git", ["clean", "-fdq", "-e", "godot/.godot", "-e", "godot/assets"], in: folder.source, report: report)
+            // What Godot and dotnet made is ignored by git and kept; what a moved folder left behind goes.
+            try await run(.source, "git", ["clean", "-fdq"], in: folder.source, report: report)
         }
     }
 
-    func ensureGodot(_ version: String, report: @escaping @Sendable (BuildEvent) -> Void) async throws -> URL {
+    /// The editor that builds and exports this version, downloaded once.
+    func ensureGodot(_ edition: GodotEdition, report: @escaping @Sendable (BuildEvent) -> Void) async throws -> URL {
         let fm = FileManager.default
-        let program = folder.godot(version)
-        let base = "https://github.com/godotengine/godot/releases/download/\(version)-stable"
-        var options = DownloadOptions()
-        options.retry = .patient
-        if !fm.fileExists(atPath: program.path) {
-            let started = Date.now
-            let temp = try Download.temporaryFolder(prefix: "rebirth-godot")
-            defer { try? fm.removeItem(at: temp) }
-            let zip = try await Download.file(URL(string: "\(base)/Godot_v\(version)-stable_mono_macos.universal.zip")!, into: temp,
-                                              options: options) { p in report(.progress(p.fraction, "Godot \(version)")) }
-            report(.line("Downloaded \(zip.lastPathComponent) in \(Int(-started.timeIntervalSinceNow)) s", .godot))
-            report(.progress(nil, "Godot \(version)"))
-            let unpacking = Date.now
-            try await Zip.unpack(zip, into: folder.engines.appending(path: version, directoryHint: .isDirectory),
-                                 replacing: true, replaced: .delete, dropsQuarantine: true)
-            report(.line("Unpacked Godot in \(Int(-unpacking.timeIntervalSinceNow)) s", .godot))
-        }
-        let target = templates.appending(path: "\(version).stable.mono", directoryHint: .isDirectory)
-        if !fm.fileExists(atPath: target.appending(path: "macos.zip").path) {
-            // 1.2 GB for every system; only the macOS template (124 MB) is kept.
-            let temp = try Download.temporaryFolder(prefix: "rebirth-templates")
-            defer { try? fm.removeItem(at: temp) }
-            let tpz = try await Download.file(URL(string: "\(base)/Godot_v\(version)-stable_mono_export_templates.tpz")!, into: temp,
-                                              options: options) { p in report(.progress(p.fraction, "Godot \(version) macOS template")) }
-            report(.progress(nil, "Godot \(version) macOS template"))
-            try fm.createDirectory(at: target, withIntermediateDirectories: true)
-            try await Zip.extract(["templates/macos.zip": target.appending(path: "macos.zip"),
-                                   "templates/version.txt": target.appending(path: "version.txt")], from: tpz)
-        }
+        let program = folder.godot(edition)
+        if fm.fileExists(atPath: program.path) { return program }
+        let started = Date.now
+        let temp = try Download.temporaryFolder(prefix: "rebirth-godot")
+        defer { try? fm.removeItem(at: temp) }
+        let sha256 = edition.fork == nil ? nil : try await forkChecksum(edition)
+        let zip = try await Download.file(URL(string: "\(edition.downloads)/\(edition.editorZip)")!, into: temp, sha256: sha256,
+                                          options: Self.downloadOptions) { p in report(.progress(p.fraction, "Godot \(edition.id)")) }
+        report(.line("Downloaded \(zip.lastPathComponent) in \(Int(-started.timeIntervalSinceNow)) s", .godot))
+        report(.progress(nil, "Godot \(edition.id)"))
+        let unpacking = Date.now
+        try await Zip.unpack(zip, into: folder.engines.appending(path: edition.id, directoryHint: .isDirectory),
+                             replacing: true, replaced: .delete, dropsQuarantine: true)
+        report(.line("Unpacked Godot in \(Int(-unpacking.timeIntervalSinceNow)) s", .godot))
         return program
     }
 
-    /// The asset maker's project path relative to `source`.
-    /// Checks `extractor/SuperMetroid.RebirthAssets` (v1.5.9+) and `csharp/src/SuperMetroid.RebirthAssets` (older),
-    /// then searches `source` for `SuperMetroid.RebirthAssets.csproj` so future moves keep working.
-    public static func makerProject(in source: URL) -> String? {
+    /// The SHA-256 the fork's release gives for its Mac editor. No such release: this version can't be built on a Mac.
+    private func forkChecksum(_ edition: GodotEdition) async throws -> String {
+        let url = URL(string: "\(edition.downloads)/SHA256SUMS.txt")!
+        let sums: Data
+        do {
+            sums = try await Download.data(from: url, options: Self.downloadOptions)
+        } catch let error as DownloadError where error.status == 404 {
+            throw BuildError.noMacGodot(edition.id)
+        }
+        guard let sha256 = SHA256Hex.find(for: edition.editorZip, in: String(decoding: sums, as: UTF8.self)) else {
+            throw DownloadError.badResponse(url)
+        }
+        return sha256
+    }
+
+    /// Godot's own macOS export template for `version`, for a project that names none.
+    func ensureTemplate(_ version: String, report: @escaping @Sendable (BuildEvent) -> Void) async throws {
         let fm = FileManager.default
-        let projectFile = "SuperMetroid.RebirthAssets.csproj"
-        for relative in ["extractor/SuperMetroid.RebirthAssets", "csharp/src/SuperMetroid.RebirthAssets"] {
-            if fm.fileExists(atPath: source.appending(path: relative).appending(path: projectFile).path) {
-                return relative
-            }
+        let target = templates.appending(path: "\(version).stable.mono", directoryHint: .isDirectory)
+        if fm.fileExists(atPath: target.appending(path: "macos.zip").path) { return }
+        // 1.2 GB for every system; only the macOS template (124 MB) is kept.
+        let temp = try Download.temporaryFolder(prefix: "rebirth-templates")
+        defer { try? fm.removeItem(at: temp) }
+        let url = URL(string: "https://github.com/godotengine/godot/releases/download/\(version)-stable/Godot_v\(version)-stable_mono_export_templates.tpz")!
+        let tpz = try await Download.file(url, into: temp, options: Self.downloadOptions) { p in
+            report(.progress(p.fraction, "Godot \(version) macOS template"))
         }
-        let base = source.resolvingSymlinksInPath().standardizedFileURL.path
-        let skip: Set<String> = [".git", "godot", "bin", "obj", ".godot"]
-        guard let enumerator = fm.enumerator(
-            at: source,
-            includingPropertiesForKeys: [.isDirectoryKey],
-            options: [.skipsHiddenFiles]
-        ) else { return nil }
-        for case let url as URL in enumerator {
-            if skip.contains(url.lastPathComponent) {
-                enumerator.skipDescendants()
-                continue
-            }
-            if url.lastPathComponent == projectFile {
-                let dir = url.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.path
-                if dir.hasPrefix(base + "/") {
-                    return String(dir.dropFirst(base.count + 1))
-                }
-            }
+        report(.progress(nil, "Godot \(version) macOS template"))
+        try fm.createDirectory(at: target, withIntermediateDirectories: true)
+        try await Zip.extract(["templates/macos.zip": target.appending(path: "macos.zip"),
+                               "templates/version.txt": target.appending(path: "version.txt")], from: tpz)
+    }
+
+    /// The fork's macOS export template, put at `template` in the project, where its preset looks for it. Tools/MacTemplate
+    /// names its release and its SHA-256 (v2.2.0+). One already there with that sum is kept.
+    func fetchForkTemplate(_ template: String, edition: GodotEdition, report: @escaping @Sendable (BuildEvent) -> Void) async throws {
+        let tools = folder.source.appending(path: "Tools/MacTemplate", directoryHint: .isDirectory)
+        let destination = folder.project.appending(path: template)
+        let name = destination.lastPathComponent
+        let named = (try? String(contentsOf: tools.appending(path: "release.txt"), encoding: .utf8))
+            .map { (release: $0.trimmingCharacters(in: .whitespacesAndNewlines),
+                    sums: (try? String(contentsOf: tools.appending(path: "template.sha256"), encoding: .utf8)) ?? "") }
+        guard let (release, sums) = named ?? edition.firstMacTemplate,
+              let sha256 = SHA256Hex.find(for: name, in: sums),
+              let url = URL(string: "\(GodotEdition.forkRepository)/releases/download/\(release)/\(name)")
+        else { throw BuildError.noMacGodot(edition.id) }
+        try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+        _ = try await Download.file(url, to: destination, sha256: sha256, options: Self.downloadOptions) { p in
+            report(.progress(p.fraction, "Godot \(edition.id) macOS template"))
         }
-        return nil
+    }
+
+    static var downloadOptions: DownloadOptions {
+        var options = DownloadOptions()
+        options.retry = .patient
+        return options
     }
 
     func buildMaker(project: String?, version: String, env: [String: String], report: @escaping @Sendable (BuildEvent) -> Void) async throws -> String {
@@ -226,16 +249,15 @@ public struct Builder: Sendable {
         }
     }
 
-    /// Git tree hash of the asset maker's source folders (`extractor` / `csharp` and `core`), for skipping unchanged rebuilds.
+    /// Git tree hash of the asset maker's source folders (its own top folder, and `Shared` or `core`), for skipping unchanged rebuilds.
+    /// The folders are read from git: on disk, another version's build leftovers can stay under an old name.
     func makerTreeHash(in source: URL, project: String) async -> String? {
-        let fm = FileManager.default
-        let top = project.split(separator: "/").first.map(String.init)
-        let dirs = ([top, "core"].compactMap { $0 }).filter {
-            fm.fileExists(atPath: source.appending(path: $0).path)
-        }
-        guard !dirs.isEmpty else { return nil }
-        let specs = dirs.map { "HEAD:\($0)" }
-        guard let out = try? await Shell.run("git", ["rev-parse"] + specs, options: .init(directory: source)),
+        guard let top = project.split(separator: "/").first.map(String.init),
+              let tree = try? await Shell.run("git", ["ls-tree", "--name-only", "HEAD"], options: .init(directory: source)), tree.succeeded
+        else { return nil }
+        let folders = Set(tree.text.split(whereSeparator: \.isNewline).map(String.init))
+        let specs = [top, "core", "Shared"].filter(folders.contains).map { "HEAD:\($0)" }
+        guard !specs.isEmpty, let out = try? await Shell.run("git", ["rev-parse"] + specs, options: .init(directory: source)),
               out.succeeded else { return nil }
         let hash = out.text.trimmingCharacters(in: .whitespacesAndNewlines)
         return hash.isEmpty ? nil : hash
@@ -295,23 +317,32 @@ public struct Builder: Sendable {
         return file
     }
 
-    func export(godot: URL, env: [String: String], shortVersion: String, gameVersion: String, report: @escaping @Sendable (BuildEvent) -> Void) async throws {
+    func export(godot: URL, buildsFirst: Bool, template: String?, env: [String: String], shortVersion: String, gameVersion: String, report: @escaping @Sendable (BuildEvent) -> Void) async throws {
         let fm = FileManager.default
         let projectDir = folder.project.resolvingSymlinksInPath()
         let presets = projectDir.appending(path: "export_presets.cfg")
         let project = projectDir.appending(path: "project.godot")
-        let edited = ["godot/export_presets.cfg", "godot/project.godot"]
-        try await run(.export, "git", ["checkout", "--"] + edited, in: folder.source.resolvingSymlinksInPath(), report: report)
+        try await run(.export, "git", ["checkout", "--", "export_presets.cfg", "project.godot"], in: projectDir, report: report)
         let config = try String(contentsOf: presets, encoding: .utf8)
         let settings = try String(contentsOf: project, encoding: .utf8)
         defer {
             try? config.write(to: presets, atomically: true, encoding: .utf8)
             try? settings.write(to: project, atomically: true, encoding: .utf8)
         }
-        try ExportPreset.appended(to: config, version: shortVersion).write(to: presets, atomically: true, encoding: .utf8)
+        let own = ExportPreset.own(in: config)
+        if own == nil {
+            try ExportPreset.appended(to: config, version: shortVersion, template: template).write(to: presets, atomically: true, encoding: .utf8)
+        }
         // The game's own name and version instead of the project's "Engine": its window, the Dock, the menu bar.
         try ExportPreset.renamed(projectGodot: settings, version: gameVersion).write(to: project, atomically: true, encoding: .utf8)
 
+        if buildsFirst {
+            // The project's editor plugins are C#: they must be compiled before the editor opens it.
+            // CoreBuild, not Build: after Build the project writes its modding docs with PowerShell, which a Mac lacks.
+            report(.progress(nil, "Compiling"))
+            try await run(.export, "dotnet", ["build", "Engine.csproj", "-t:CoreBuild", "-c", "Debug", "-nologo", "-clp:NoSummary"],
+                          in: projectDir, env: env, report: report)
+        }
         report(.progress(nil, "Importing"))
         try await run(.export, godot.path, ["--headless", "--path", ".", "--import"], in: projectDir, env: env, report: report)
         let fresh = folder.root.appending(path: "build.new", directoryHint: .isDirectory)
@@ -320,9 +351,10 @@ public struct Builder: Sendable {
         defer { try? fm.removeItem(at: fresh) }
         let built = fresh.appending(path: folder.app.lastPathComponent, directoryHint: .isDirectory)
         report(.progress(nil, "Exporting"))
+        let started = Date.now
         // Godot headless sometimes crashes (code 139) while it reimports after a project change; a second run finds the
         // import done and goes through.
-        let arguments = ["--headless", "--path", ".", "--export-release", ExportPreset.name, built.path]
+        let arguments = ["--headless", "--path", ".", "--export-release", own?.name ?? ExportPreset.name, built.path]
         do {
             try await run(.export, godot.path, arguments, in: projectDir, env: env, report: report)
         } catch BuildError.commandFailed(_, _, let status, _) where Builder.isCrash(status) {
@@ -330,14 +362,35 @@ public struct Builder: Sendable {
             try? fm.removeItem(at: built)
             try await run(.export, godot.path, arguments, in: projectDir, env: env, report: report)
         }
+        // Godot ends with 0 even when the game's code didn't build, and leaves the reason in its own build log.
+        guard GameBundle.holdsCode(built) else {
+            let errors = Self.godotBuildErrors(since: started)
+            for line in errors { report(.line(line, .export)) }
+            throw BuildError.commandFailed(step: .export, tool: "dotnet", status: 1, output: errors.joined(separator: "\n"))
+        }
+        try GameBundle.stamp(built, version: shortVersion, player: folder.player)
         // Signed ad hoc for this Mac only. Godot's own signing gets the game killed at start.
         report(.progress(nil, "Signing"))
         try await run(.export, "/usr/bin/codesign", ["--force", "--deep", "-s", "-", built.path], report: report)
+        let kept = try GameSaves.takeOut(of: folder.app, into: folder.player)
+        if !kept.isEmpty { report(.line("Moved out of the old app: \(kept.joined(separator: ", "))", .export)) }
         try? fm.removeItem(at: folder.app)
         try fm.moveItem(at: built, to: folder.app)
     }
 
     // MARK: Helpers
+
+    /// The error lines of the .NET builds Godot ran since `start`, from the logs it keeps out of its own output.
+    static func godotBuildErrors(since start: Date, in logs: URL = URL.applicationSupportDirectory.appending(path: "Godot/mono/build_logs")) -> [String] {
+        let folders = (try? FileManager.default.contentsOfDirectory(at: logs, includingPropertiesForKeys: nil)) ?? []
+        return folders.flatMap { folder -> [String] in
+            let log = folder.appending(path: "msbuild_log.txt")
+            guard let changed = try? log.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, changed >= start,
+                  let text = try? String(contentsOf: log, encoding: .utf8) else { return [] }
+            return text.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { $0.contains(/\berror\b[^:]*:|^Exec: ld: symbol/) }
+        }
+    }
 
     /// A status that means the program crashed (a signal: SIGSEGV 139, SIGABRT 134, SIGBUS 138) rather than failed.
     static func isCrash(_ status: Int32) -> Bool { [134, 138, 139].contains(status) }

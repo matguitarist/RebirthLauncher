@@ -62,7 +62,8 @@ extension SelfTest {
                   && preset.contains("application/short_version=\"1.3.6\"")
                   && preset.contains("binary_format/architecture=\"universal\""))
             check("the Godot version is read from Engine.csproj",
-                  ExportPreset.godotVersion(csproj: "<Project Sdk=\"Godot.NET.Sdk/4.7.2\">") == "4.7.2")
+                  GodotEdition(csproj: "<Project Sdk=\"Godot.NET.Sdk/4.7.2\">")?.id == "4.7.2"
+                  && GodotEdition(csproj: "<Project Sdk=\"Godot.NET.Sdk/4.7.2-rebirth.7\">")?.id == "4.7.2-rebirth.7")
             check("the asset maker's progress lines are read",
                   MakerProgress(#"{"Doing":"Writing","Part":3,"Parts":60,"Files":10}"#)?.fraction == 0.05 && MakerProgress("not json") == nil)
 
@@ -101,7 +102,7 @@ extension SelfTest {
                   && !fm.fileExists(atPath: musicDir.appending(path: "green_brinstar.pcm").path))
 
             // Words for every build error, in the app's language.
-            let errors: [BuildError] = [.noDotnet, .noGodotVersion, .noROM, .romNotInArchive, .notTheROM(""),
+            let errors: [BuildError] = [.noDotnet, .noGodotVersion, .noMacGodot("4.7.2-rebirth.6"), .noROM, .romNotInArchive, .notTheROM(""),
                                         .commandFailed(step: .export, tool: "Godot", status: 1, output: "")]
             check("every build error has its own words", Set(errors.map { model.describe($0) }).count == errors.count)
 
@@ -118,6 +119,10 @@ extension SelfTest {
                 check("the built game is in place, named \(ExportPreset.gameName)",
                       !program.isEmpty && fm.isExecutableFile(atPath: folder.app.appending(path: "Contents/MacOS/\(program)").path)
                       && info["CFBundleName"] as? String == ExportPreset.gameName, "\(info["CFBundleName"] ?? "none")")
+                check("the built game holds its code", GameBundle.holdsCode(folder.app))
+                check("the built game says its version", info["CFBundleShortVersionString"] as? String == ExportPreset.shortVersion(from: tag))
+                check("the built game keeps the saves outside the app",
+                      (info["LSEnvironment"] as? [String: String])?[GameSaves.folderVariable] == folder.player.path)
                 check("the build left the game linked to its assets", GameBundle.isLinked(folder)
                       && fm.fileExists(atPath: folder.assets.appending(path: ".gdignore").path))
                 check("the state names the built version", folder.loadState().tag == tag && folder.loadState().built != nil)

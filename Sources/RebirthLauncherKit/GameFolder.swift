@@ -11,15 +11,25 @@ import Foundation
 ///   state.json               what's installed (LauncherState)
 public struct GameFolder: Sendable, Equatable {
     public let root: URL
+    /// The game's own folder for saves, options and mods, outside the app: Godot's user folder for its name.
+    /// A pretend game folder has its own, so a test never reaches the real saves.
+    public let player: URL
 
-    public init(root: URL) { self.root = root }
+    public init(root: URL, player: URL? = nil) {
+        self.root = root
+        self.player = player ?? root.appending(path: ExportPreset.gameName, directoryHint: .isDirectory)
+    }
 
     public static var standard: GameFolder {
-        GameFolder(root: URL.homeDirectory.appending(path: "Games/SuperMetroidRebirth", directoryHint: .isDirectory))
+        GameFolder(root: URL.homeDirectory.appending(path: "Games/SuperMetroidRebirth", directoryHint: .isDirectory),
+                   player: GameSaves.folder())
     }
 
     public var source: URL { root.appending(path: "src", directoryHint: .isDirectory) }
-    public var project: URL { source.appending(path: "godot", directoryHint: .isDirectory) }
+    /// The Godot project in the source, wherever this version keeps it.
+    public var project: URL {
+        source.appending(path: SourceLayout.gameProject(in: source) ?? "Game", directoryHint: .isDirectory)
+    }
     public var engines: URL { root.appending(path: "engine", directoryHint: .isDirectory) }
     public var maker: URL { root.appending(path: "assetsmaker", directoryHint: .isDirectory) }
     public var makerProgram: URL { maker.appending(path: GameBundle.makerName) }
@@ -39,9 +49,9 @@ public struct GameFolder: Sendable, Equatable {
         try? JSONFile<[String: [ChangeEntry]]>(changelogFile).save(cache)
     }
 
-    /// Godot's own program for `version` ("4.7.2").
-    public func godot(_ version: String) -> URL {
-        engines.appending(path: "\(version)/Godot_mono.app/Contents/MacOS/Godot")
+    /// The program of the Godot a version is built with.
+    public func godot(_ edition: GodotEdition) -> URL {
+        engines.appending(path: "\(edition.id)/\(edition.program)")
     }
 
     public var stateStore: JSONFile<LauncherState> { JSONFile(stateFile) }

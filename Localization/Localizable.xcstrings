@@ -702,6 +702,16 @@
         }
       }
     },
+    "This version needs Godot %@, which has no Mac build. Try another version.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette version a besoin de Godot %@, qui n’existe pas pour Mac. Essayez une autre version."
+          }
+        }
+      }
+    },
     "Up to date. Checked %@": {
       "localizations": {
         "fr": {

@@ -244,6 +244,11 @@ final class AppModel {
     func play() {
         guard canPlay else { return }
         do {
+            if !Store.isTestRun, try GameSaves.carryOver() {
+                log.post(.info, "Copied your saves and options to the game's new name", source: "Game")
+            }
+            let kept = try GameSaves.takeOut(of: folder.app, into: folder.player)
+            if !kept.isEmpty { log.post(.info, "Moved out of the app, where an update would delete them: \(kept.joined(separator: ", "))", source: "Game") }
             if let version = state.assetsmaker { try GameBundle.link(folder, makerVersion: version) }
             let packURL = state.musicPack.map { URL(filePath: $0) }
             let linked = try MusicPack.apply(pack: packURL, assets: folder.assets)
@@ -255,9 +260,6 @@ final class AppModel {
                     log.post(.warning, "Music pack \(name) isn't available; using original music", source: "Game")
                 }
             }
-            if !Store.isTestRun, try GameSaves.carryOver() {
-                log.post(.info, "Copied your saves and options to the game's new name", source: "Game")
-            }
         } catch {
             notice = String(localized: "The game couldn't be prepared: \(error.localizedDescription)")
             return
@@ -265,6 +267,7 @@ final class AppModel {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true
         configuration.createsNewApplicationInstance = true
+        configuration.environment = [GameSaves.folderVariable: folder.player.path]
         isPlaying = true
         log.post(.info, "Started \(state.tag ?? "the game")", source: "Game")
         NSWorkspace.shared.openApplication(at: folder.app, configuration: configuration) { app, error in
@@ -383,6 +386,8 @@ final class AppModel {
             return String(localized: "The .NET SDK isn't installed. Install it with Homebrew (brew install dotnet), then try again.")
         case BuildError.noGodotVersion:
             return String(localized: "This version doesn't say which Godot it needs. It may have changed how it builds.")
+        case BuildError.noMacGodot(let godot):
+            return String(localized: "This version needs Godot \(godot), which has no Mac build. Try another version.")
         case BuildError.noROM:
             return String(localized: "Your ROM isn't where it was. Choose it again in Settings.")
         case BuildError.romNotInArchive:
