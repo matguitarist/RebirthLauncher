@@ -2,8 +2,9 @@
 
 A small personal Mac app that builds Super Metroid: Rebirth (MrJackSpade/SuperMetroidDecomp, a Godot remake
 that ships no Mac build) from source for this Mac, shows what changed between versions, updates it, and starts it.
-Personal use only: the game's repository has no license, so nothing this app builds is shared, and the app itself
-stays in local git (no GitHub repo, no Sparkle, no releases).
+Personal use only: the game's repository has no license, so nothing this app builds is shared. The app's own code is
+public on GitHub (matguitarist/RebirthLauncher), with no Sparkle and no releases. CI (`.github/workflows/ci.yml`) runs the
+unit tests and a release build on every push to `main`.
 
 Shared rules for my Mac apps (build and check, design rules, skills, git):
 @~/.claude/mac-app-conventions.md
