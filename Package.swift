@@ -12,7 +12,7 @@ let package = Package(
         // git, dotnet, Godot and codesign, with output read line by line and a stop that ends them, shared by my Mac apps.
         .package(url: "https://github.com/matguitarist/ProcessKit", from: "0.5.0"),
         // Godot's zip, its export templates, and the ROM read out of a .zip, shared by my Mac apps.
-        .package(url: "https://github.com/matguitarist/ArchiveKit", from: "0.4.0"),
+        .package(url: "https://github.com/matguitarist/ArchiveKit", from: "0.4.1"),
         // Rebirth's releases and Godot's downloads with progress and retries, shared by my apps.
         .package(url: "https://github.com/matguitarist/DownloadKit", from: "0.5.0"),
         // state.json saved atomically, shared by my Mac apps.
